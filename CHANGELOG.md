@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `hosts:` block in `stack.yaml` (`auth`, `grafana`, `traefik`, `ldap`, `landing`) overrides the hostname of each built-in service. Default stays `<service>.<stack.domain>` (`landing`: the apex), so existing stacks render unchanged. Schema carries a hostname pattern; `make validate` rejects malformed names and unknown keys, and checks the Authelia portal host against the cookie domain. See `docs/configuration.md` for what a host outside `*.<stack.domain>` needs (DNS, certificate, cookie domain).
 
 ### Changed
-- The hostnames are derived once (`drayve_hosts` in `ansible/inventory/group_vars/all/vars.yml`); compose, landing page, Authelia/Authentik config, bootstrap, preflight and `validate-stack.py` read it instead of rebuilding `<service>.<domain>`. A regression test fails when a hard-wired name returns.
+- The hostnames are derived once (`drayve_hosts` in `ansible/vars/drayve_hosts.yml`, loaded by `vars_files` in the playbooks and every Molecule converge); compose, landing page, Authelia/Authentik config, bootstrap, preflight and `validate-stack.py` read it instead of rebuilding `<service>.<domain>`. A regression test fails when a hard-wired name returns.
 - Authentik outpost router additionally matches `hosts.traefik` and `hosts.landing` when they sit outside `*.<stack.domain>`.
 
 ## [0.12.2] - 2026-11-26

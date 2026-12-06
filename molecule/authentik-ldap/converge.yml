@@ -2,6 +2,8 @@
 # Authentik + LDAP Source integration test (LLDAP as test backend).
 - name: Authentik + LDAP Source integration test
   hosts: all
+  vars_files:
+    - ../../ansible/vars/drayve_hosts.yml
   become: true
   roles:
     - role: common

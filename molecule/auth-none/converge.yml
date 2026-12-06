@@ -2,6 +2,8 @@
 # No auth + full monitoring test.
 - name: Test no auth + full monitoring
   hosts: all
+  vars_files:
+    - ../../ansible/vars/drayve_hosts.yml
   become: true
   roles:
     - role: common

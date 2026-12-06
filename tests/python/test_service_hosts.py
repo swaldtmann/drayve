@@ -5,7 +5,7 @@ hard-wired ``<service>.<drayve_domain>`` names. ``hosts:`` in stack.yaml now
 overrides each of them; the default stays ``<service>.<stack.domain>``.
 
 One place derives the names (``drayve_hosts`` in
-``ansible/inventory/group_vars/all/vars.yml``), everything else reads it.
+``ansible/vars/drayve_hosts.yml``), everything else reads it.
 
 Covers:
   - regression guard: no ``<service>.{{ drayve_domain }}`` (or the same name
@@ -33,7 +33,7 @@ import yaml
 from test_authentik_round2 import BASE_VARS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-VARS_FILE = REPO_ROOT / "ansible" / "inventory" / "group_vars" / "all" / "vars.yml"
+VARS_FILE = REPO_ROOT / "ansible" / "vars" / "drayve_hosts.yml"
 COMPOSE_DIR = REPO_ROOT / "ansible" / "templates"
 BOOTSTRAP_DIR = REPO_ROOT / "ansible" / "roles" / "authentik" / "templates"
 VALIDATOR = REPO_ROOT / "scripts" / "validate-stack.py"
@@ -76,7 +76,7 @@ def _scan() -> list[str]:
 def test_no_hardcoded_service_hostnames_left():
     hits = _scan()
     assert not hits, (
-        "service hostnames must come from drayve_hosts (group_vars/all/vars.yml), "
+        "service hostnames must come from drayve_hosts (ansible/vars/drayve_hosts.yml), "
         "not be rebuilt from drayve_domain:\n  " + "\n  ".join(hits)
     )
 

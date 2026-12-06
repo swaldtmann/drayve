@@ -4,6 +4,8 @@
 # (triggered by deploy role's post-deploy includes).
 - name: Authentik full stack integration test
   hosts: all
+  vars_files:
+    - ../../ansible/vars/drayve_hosts.yml
   become: true
   roles:
     - role: common

@@ -2,6 +2,8 @@
 # SOPS secrets test — basic auth + light monitoring + SOPS-encrypted secrets.
 - name: Test SOPS secrets
   hosts: all
+  vars_files:
+    - ../../ansible/vars/drayve_hosts.yml
   become: true
   vars:
     ops_repo_root: "{{ playbook_dir | regex_replace('/molecule/sops$', '') }}"

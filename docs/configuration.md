@@ -44,7 +44,7 @@ hosts:
   auth: auth.example.org   # everything else stays <service>.lancre.example.de
 ```
 
-All templates and scripts read one derived variable, `drayve_hosts.<service>` (defined in `ansible/inventory/group_vars/all/vars.yml`). `tests/python/test_service_hosts.py` fails if a `<service>.{{ drayve_domain }}` is hard-wired again.
+All templates and scripts read one derived variable, `drayve_hosts.<service>` (defined in `ansible/vars/drayve_hosts.yml`, loaded by `vars_files` in each play that needs it). `tests/python/test_service_hosts.py` fails if a `<service>.{{ drayve_domain }}` is hard-wired again.
 
 **A host outside `*.<stack.domain>` needs more than the override:**
 

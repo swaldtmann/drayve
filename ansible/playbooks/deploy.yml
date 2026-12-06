@@ -16,6 +16,8 @@
 # the framework.
 - name: Pre-deploy host readiness check
   hosts: "{{ target | default('drayve') }}"
+  vars_files:
+    - ../vars/drayve_hosts.yml
   become: true
   gather_facts: false
 
@@ -44,6 +46,8 @@
 
 - name: Deploy
   hosts: "{{ target | default('drayve') }}"
+  vars_files:
+    - ../vars/drayve_hosts.yml
   become: true
 
   roles:

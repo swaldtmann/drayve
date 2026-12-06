@@ -1,0 +1,21 @@
+---
+# Service hostnames -- the one place that derives the hostnames of the built-in
+# services. Every template and script reads `drayve_hosts.<service>`, none
+# rebuilds `<service>.<drayve_domain>` itself (tests/python/test_service_hosts.py
+# guards that). Override per service in stack.yaml (`hosts:`); an empty value
+# counts as unset. `landing` defaults to the apex, or to the legacy
+# services.landing.domain when that is set. Hosts outside *.<drayve_domain>
+# need their own DNS record and certificate, and for authelia a matching
+# auth.cookie_domain: docs/configuration.md section "hosts".
+#
+# Loaded with `vars_files:` by every play that needs it (production playbooks
+# and every molecule/*/converge.yml) instead of living in group_vars: Molecule
+# builds its own inventory and never sees ansible/inventory/group_vars.
+# tests/python/test_hosts_variable_path.py runs each such play's variable path
+# for real and fails when a play lacks it.
+drayve_hosts:
+  auth: "{{ (hosts | default({}, true)).auth | default('auth.' ~ drayve_domain, true) }}"
+  grafana: "{{ (hosts | default({}, true)).grafana | default('grafana.' ~ drayve_domain, true) }}"
+  traefik: "{{ (hosts | default({}, true)).traefik | default('traefik.' ~ drayve_domain, true) }}"
+  ldap: "{{ (hosts | default({}, true)).ldap | default('ldap.' ~ drayve_domain, true) }}"
+  landing: "{{ (hosts | default({}, true)).landing | default(((services | default({}, true)).landing | default({}, true)).domain | default(drayve_domain, true), true) }}"

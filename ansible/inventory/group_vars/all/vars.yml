@@ -60,20 +60,8 @@ landing_enabled: true
 landing_domain: ""
 
 # === Service hostnames ===
-# The one place that derives the hostnames of the built-in services. Every
-# template and script reads `drayve_hosts.<service>`, none rebuilds
-# `<service>.<drayve_domain>` itself (tests/python/test_service_hosts.py guards
-# that). Override per service in stack.yaml (`hosts:`); an empty value counts as
-# unset. `landing` defaults to the apex, or to the legacy
-# services.landing.domain when that is set. Hosts outside *.<drayve_domain>
-# need their own DNS record and certificate, and for authelia a matching
-# auth.cookie_domain: docs/configuration.md section "hosts".
-drayve_hosts:
-  auth: "{{ (hosts | default({}, true)).auth | default('auth.' ~ drayve_domain, true) }}"
-  grafana: "{{ (hosts | default({}, true)).grafana | default('grafana.' ~ drayve_domain, true) }}"
-  traefik: "{{ (hosts | default({}, true)).traefik | default('traefik.' ~ drayve_domain, true) }}"
-  ldap: "{{ (hosts | default({}, true)).ldap | default('ldap.' ~ drayve_domain, true) }}"
-  landing: "{{ (hosts | default({}, true)).landing | default(((services | default({}, true)).landing | default({}, true)).domain | default(drayve_domain, true), true) }}"
+# `drayve_hosts` is derived in ansible/vars/drayve_hosts.yml (loaded via
+# vars_files by the plays that need it), not here.
 
 # === Auth ===
 auth_provider: basic

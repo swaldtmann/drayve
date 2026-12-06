@@ -26,6 +26,8 @@
 
 - name: Drayve validate — fast static check
   hosts: "{{ target | default('drayve') }}"
+  vars_files:
+    - ../vars/drayve_hosts.yml
   connection: local
   gather_facts: false
   become: false

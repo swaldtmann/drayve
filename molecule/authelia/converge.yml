@@ -4,6 +4,8 @@
 # (triggered by deploy role's post-deploy includes).
 - name: Testrunde 3 — Authelia + LLDAP full stack
   hosts: all
+  vars_files:
+    - ../../ansible/vars/drayve_hosts.yml
   become: true
   roles:
     - role: common

@@ -4,6 +4,8 @@
 # `--tags secrets,deploy`.
 - name: Authelia file backend - full stack
   hosts: all
+  vars_files:
+    - ../../ansible/vars/drayve_hosts.yml
   become: true
   roles:
     - role: common

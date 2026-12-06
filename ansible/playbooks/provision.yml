@@ -104,6 +104,8 @@
 # Phase 2: Provision host
 - name: Provision host
   hosts: "{{ drayve_name }}"
+  vars_files:
+    - ../vars/drayve_hosts.yml
   become: true
 
   roles:

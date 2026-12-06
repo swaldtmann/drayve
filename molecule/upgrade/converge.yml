@@ -3,6 +3,8 @@
 # prepare.yml converged. Same roles and order as the `basic` scenario.
 - name: Converge the working tree over the baseline release
   hosts: all
+  vars_files:
+    - ../../ansible/vars/drayve_hosts.yml
   become: true
   roles:
     - role: common
