@@ -1,0 +1,21 @@
+# {{ ansible_managed | default('Managed by Ansible') }}
+http:
+  middlewares:
+{% if traefik_entrypoint_allowlist | default([]) | length > 0 %}
+    entrypoint-allowlist:
+      ipAllowList:
+        sourceRange:
+{% for cidr in traefik_entrypoint_allowlist %}
+          - "{{ cidr }}"
+{% endfor %}
+{% endif %}
+{% for ep in traefik_extra_entrypoints | default([]) %}
+{% if ep.allowlist | default([]) | length > 0 %}
+    {{ ep.name }}-allowlist:
+      ipAllowList:
+        sourceRange:
+{% for cidr in ep.allowlist %}
+          - "{{ cidr }}"
+{% endfor %}
+{% endif %}
+{% endfor %}

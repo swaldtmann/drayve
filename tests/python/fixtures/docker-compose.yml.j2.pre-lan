@@ -1,0 +1,486 @@
+# Managed by Ansible — do not edit manually on the server.
+# Template: ansible/templates/docker-compose.yml.j2
+name: drayve
+
+{# Public Authelia base (same default as config/authelia/configuration.yml.j2).
+   Grafana's OIDC back channel uses it too: Authelia >= 4.39 derives the issuer
+   from the request and needs X-Forwarded-Proto: https, which only Traefik sets.
+   The host is validated as https:// by ansible/tasks/auth_preflight.yml. #}
+{% set _authelia_base = ((auth | default({})).portal_url | default('https://auth.' ~ drayve_domain, true)) | trim('/') %}
+{% set _authelia_host = _authelia_base[8:].split('/')[0].split(':')[0] %}
+{% set _grafana_authelia_oidc = auth_provider == 'authelia' and (monitoring_services.grafana | default(false) | bool) %}
+services:
+  traefik:
+    image: {{ traefik_image | default('traefik:v3.7.19') }}
+    container_name: traefik
+    restart: unless-stopped
+    mem_limit: {{ mem_traefik }}
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+{% for var in acme_dns_env_vars | default(['HETZNER_API_TOKEN']) %}
+      - {{ var }}=${{ '{' }}{{ var }}:-}
+{% endfor %}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/config/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/config/dynamic:/config/dynamic:ro
+      - ./traefik/certs:/certs
+      - traefik_logs:/var/log/traefik
+{% if auth_provider == 'basic' %}
+      - ./.htpasswd:/etc/traefik/.htpasswd:ro
+{% endif %}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.dashboard.rule=Host(`traefik.{{ drayve_domain }}`)"
+      - "traefik.http.routers.dashboard.entrypoints=websecure"
+      - "traefik.http.routers.dashboard.tls=true"
+      - "traefik.http.routers.dashboard.tls.certresolver={{ traefik_certresolver }}"
+      - "traefik.http.routers.dashboard.service=api@internal"
+{% if auth_provider != 'none' %}
+      - "traefik.http.routers.dashboard.middlewares=auth@file"
+{% endif %}
+{% if crowdsec_enabled %}
+    depends_on:
+      crowdsec:
+        condition: service_healthy
+{% endif %}
+{% if _grafana_authelia_oidc %}
+    # Grafana resolves the public Authelia name to Traefik inside the compose
+    # network (no detour via the internet or the host), so its OIDC token and
+    # userinfo calls reach Authelia through Traefik with X-Forwarded-Proto: https.
+    networks:
+      default:
+        aliases:
+          - {{ _authelia_host }}
+{% endif %}
+
+{% if crowdsec_enabled %}
+  crowdsec:
+    image: {{ crowdsec_image | default('crowdsecurity/crowdsec:v1.8.2') }}
+    container_name: crowdsec
+    restart: unless-stopped
+    mem_limit: {{ mem_crowdsec }}
+    environment:
+      - GID=1000
+      - COLLECTIONS=crowdsecurity/traefik crowdsecurity/http-cve crowdsecurity/whitelist-good-actors
+    volumes:
+      - crowdsec_config:/etc/crowdsec
+      - crowdsec_db:/var/lib/crowdsec/data
+      - traefik_logs:/var/log/traefik:ro
+      - ./crowdsec/acquis.yaml:/etc/crowdsec/acquis.yaml:ro
+      - ./crowdsec/config.yaml.local:/etc/crowdsec/config.yaml.local:ro
+{% if (security.crowdsec_whitelist | default([]) | length > 0) or (security.crowdsec_whitelist_expressions | default([]) | length > 0) %}
+      - ./crowdsec/whitelist.yaml:/etc/crowdsec/parsers/s02-enrich/whitelist.yaml:ro
+{% endif %}
+    healthcheck:
+      test: ["CMD", "cscli", "version"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+{% endif %}
+
+{% if auth_lldap | default(false) | bool %}
+  lldap:
+    image: {{ lldap_image | default('lldap/lldap:v0.6.3') }}
+    container_name: lldap
+    restart: unless-stopped
+    mem_limit: {{ mem_lldap }}
+    # ENV is the single source of truth for lldap config — all values lldap
+    # exposes are LLDAP_*-overridable per upstream contract
+    # (lldap_config.docker_template.toml header). Anything missing here falls
+    # through to the docker-image default. Consumers can extend or override
+    # via deploy/<host>/env.override.
+    environment:
+      - LLDAP_JWT_SECRET=${LLDAP_JWT_SECRET}
+      - LLDAP_LDAP_USER_PASS=${LLDAP_ADMIN_PASSWORD}
+      - LLDAP_LDAP_BASE_DN={{ lldap_base_dn }}
+      - LLDAP_LDAP_USER_DN=admin
+      - LLDAP_LDAP_USER_EMAIL={{ lldap_admin_email }}
+      - LLDAP_DATABASE_URL=sqlite:///data/lldap.db?mode=rwc
+      # Public URL for password-reset email links. Without this, lldap emits
+      # links to http://localhost (default) and reset mails are unusable.
+      - LLDAP_HTTP_URL=https://ldap.{{ drayve_domain }}
+      - LLDAP_VERBOSE={{ 'true' if lldap_verbose | default(false) | bool else 'false' }}
+      # Per-install seed (lldap >= v0.6 ambiguous-source check #778):
+      # without this override, lldap uses the docker template default
+      # 'RanD0m STR1ng' — shared across all installs, breaking pw-hash isolation.
+      - LLDAP_KEY_SEED=${LLDAP_KEY_SEED}
+      # Empty key_file forces lldap to derive the private key deterministically
+      # from key_seed only, avoiding the v0.6 'key_seed AND server_key file
+      # exist, ambiguous' bail on container restart.
+      - LLDAP_KEY_FILE=
+    volumes:
+      - lldap_data:/data
+    healthcheck:
+      test: ["CMD", "/app/lldap", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.lldap.rule=Host(`ldap.{{ drayve_domain }}`)"
+      - "traefik.http.routers.lldap.entrypoints=websecure"
+      - "traefik.http.routers.lldap.tls=true"
+      - "traefik.http.routers.lldap.tls.certresolver={{ traefik_certresolver }}"
+      - "traefik.http.services.lldap.loadbalancer.server.port=17170"
+{% endif %}
+
+{% if auth_provider == 'authelia' %}
+  authelia:
+    image: {{ authelia_image | default('authelia/authelia:4.39.28') }}
+    container_name: authelia
+    restart: unless-stopped
+    mem_limit: {{ mem_authelia }}
+    volumes:
+      - ./authelia/configuration.yml:/config/configuration.yml:ro
+      - ./authelia/data:/data
+      - ./authelia/jwks.pem:/config/jwks.pem:ro
+{% if not (auth_lldap | default(false) | bool) %}
+      # Directory, not a single file: template replaces the users file by
+      # rename (new inode); a single-file bind mount would keep the old one.
+      - ./authelia/users:/config/users:ro
+{% endif %}
+{% if auth_lldap | default(false) | bool %}
+    depends_on:
+      lldap:
+        condition: service_healthy
+{% endif %}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.authelia.rule=Host(`auth.{{ drayve_domain }}`)"
+      - "traefik.http.routers.authelia.entrypoints=websecure"
+      - "traefik.http.routers.authelia.tls=true"
+      - "traefik.http.routers.authelia.tls.certresolver={{ traefik_certresolver }}"
+      - "traefik.http.services.authelia.loadbalancer.server.port=9091"
+{% endif %}
+
+{% if auth_provider == 'authentik' %}
+  authentik-db:
+    image: {{ authentik_pg_image | default('postgres:16.15-alpine') }}
+    container_name: authentik-db
+    restart: unless-stopped
+    mem_limit: {{ mem_authentik_pg }}
+    environment:
+      - POSTGRES_DB=authentik
+      - POSTGRES_USER=authentik
+      - POSTGRES_PASSWORD=${PG_PASS}
+    volumes:
+      - authentik_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d authentik -U authentik"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  authentik-redis:
+    image: {{ authentik_redis_image | default('redis:7.4.11-alpine') }}
+    container_name: authentik-redis
+    restart: unless-stopped
+    mem_limit: {{ mem_authentik_redis }}
+    command: --save 60 1 --loglevel warning
+    volumes:
+      - authentik_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  authentik-server:
+    image: {{ authentik_image | default('ghcr.io/goauthentik/server:2026.8.5') }}
+    container_name: authentik-server
+    restart: unless-stopped
+    mem_limit: {{ mem_authentik_server }}
+    command: server
+    shm_size: 512mb
+    volumes:
+      - authentik_data:/data
+    environment:
+      - AUTHENTIK_SECRET_KEY=${AUTHENTIK_SECRET_KEY}
+      - AUTHENTIK_POSTGRESQL__HOST=authentik-db
+      - AUTHENTIK_POSTGRESQL__USER=authentik
+      - AUTHENTIK_POSTGRESQL__NAME=authentik
+      - AUTHENTIK_POSTGRESQL__PASSWORD=${PG_PASS}
+      - AUTHENTIK_REDIS__HOST=authentik-redis
+      - AUTHENTIK_BOOTSTRAP_PASSWORD=${AUTHENTIK_BOOTSTRAP_PASSWORD}
+      - AUTHENTIK_BOOTSTRAP_TOKEN=${AUTHENTIK_BOOTSTRAP_TOKEN}
+    depends_on:
+      authentik-db:
+        condition: service_healthy
+      authentik-redis:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.authentik.rule=Host(`auth.{{ drayve_domain }}`)"
+      - "traefik.http.routers.authentik.entrypoints=websecure"
+      - "traefik.http.routers.authentik.tls=true"
+      - "traefik.http.routers.authentik.tls.certresolver={{ traefik_certresolver }}"
+      - "traefik.http.services.authentik.loadbalancer.server.port=9000"
+      # Outpost routes (must be accessible without auth middleware)
+      - "traefik.http.routers.authentik-outpost.rule=HostRegexp(`{subdomain:[a-z0-9-]+}.{{ drayve_domain }}`) && PathPrefix(`/outpost.goauthentik.io/`)"
+      - "traefik.http.routers.authentik-outpost.entrypoints=websecure"
+      - "traefik.http.routers.authentik-outpost.tls=true"
+      - "traefik.http.routers.authentik-outpost.tls.certresolver={{ traefik_certresolver }}"
+      - "traefik.http.services.authentik-outpost.loadbalancer.server.port=9000"
+
+  authentik-worker:
+    image: {{ authentik_image | default('ghcr.io/goauthentik/server:2026.8.5') }}
+    container_name: authentik-worker
+    restart: unless-stopped
+    mem_limit: {{ mem_authentik_worker }}
+    command: worker
+    shm_size: 512mb
+    volumes:
+      - authentik_data:/data
+    environment:
+      - AUTHENTIK_SECRET_KEY=${AUTHENTIK_SECRET_KEY}
+      - AUTHENTIK_POSTGRESQL__HOST=authentik-db
+      - AUTHENTIK_POSTGRESQL__USER=authentik
+      - AUTHENTIK_POSTGRESQL__NAME=authentik
+      - AUTHENTIK_POSTGRESQL__PASSWORD=${PG_PASS}
+      - AUTHENTIK_REDIS__HOST=authentik-redis
+    depends_on:
+      authentik-db:
+        condition: service_healthy
+      authentik-redis:
+        condition: service_healthy
+{% endif %}
+
+{% if landing_enabled | default(true) %}
+  # === Landing page ===
+  landing:
+    image: {{ landing_image | default('nginx:1.31.6-alpine') }}
+    container_name: landing
+    restart: unless-stopped
+    volumes:
+      - ./landing:/usr/share/nginx/html:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/ || exit 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.landing.rule=Host(`{{ landing_domain | default(drayve_domain) }}`)"
+      - "traefik.http.routers.landing.entrypoints=websecure"
+      - "traefik.http.routers.landing.tls=true"
+      - "traefik.http.routers.landing.tls.certresolver={{ traefik_certresolver }}"
+{% if auth_provider != 'none' %}
+      - "traefik.http.routers.landing.middlewares=auth@file"
+{% endif %}
+      - "traefik.http.services.landing.loadbalancer.server.port=80"
+{% endif %}
+
+  # === Monitoring ===
+{% if monitoring_services.node_exporter | default(false) | bool %}
+  node-exporter:
+    image: {{ node_exporter_image }}
+    container_name: node-exporter
+    restart: unless-stopped
+    mem_limit: {{ mem_node_exporter }}
+    pid: host
+    command:
+      - '--path.rootfs=/host'
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+{% if monitoring_node_exporter_textfile | default(false) | bool %}
+      - '--collector.textfile.directory=/textfile_collector'
+{% endif %}
+    volumes:
+      - /:/host:ro,rslave
+{% if monitoring_node_exporter_textfile | default(false) | bool %}
+      - {{ drayve_deploy_dir }}/monitoring/node-exporter-textfile:/textfile_collector:ro
+{% endif %}
+{% endif %}
+
+{% if monitoring_services.cadvisor | default(false) | bool %}
+  cadvisor:
+    image: {{ cadvisor_image }}
+    container_name: cadvisor
+    restart: unless-stopped
+    mem_limit: {{ mem_cadvisor }}
+    privileged: true
+    command:
+      - '--docker_only=true'
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+{% endif %}
+
+{% if monitoring_services.prometheus | default(false) | bool %}
+  prometheus:
+    image: {{ prometheus_image }}
+    container_name: prometheus
+    restart: unless-stopped
+    mem_limit: {{ mem_prometheus }}
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.retention.time=30d'
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+{% endif %}
+
+{% if monitoring_services.grafana | default(false) | bool %}
+  grafana:
+    image: {{ grafana_image }}
+    container_name: grafana
+    restart: unless-stopped
+    mem_limit: {{ mem_grafana }}
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+      - GF_SECURITY_ADMIN_EMAIL=admin@{{ drayve_domain }}
+      - GF_SERVER_ROOT_URL={{ grafana_root_url | default('https://grafana.' + drayve_domain) }}
+{% if auth_provider == 'authelia' %}
+      - GF_SECURITY_ADMIN_USER=grafana-builtin-admin
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+      - GF_AUTH_GENERIC_OAUTH_ENABLED=true
+      - GF_AUTH_GENERIC_OAUTH_NAME=Authelia
+      - GF_AUTH_GENERIC_OAUTH_CLIENT_ID=grafana
+      - GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET=${AUTHELIA_OIDC_GRAFANA_SECRET}
+      - GF_AUTH_GENERIC_OAUTH_SCOPES=openid profile email groups
+      - GF_AUTH_GENERIC_OAUTH_AUTH_URL={{ _authelia_base }}/api/oidc/authorization
+      - GF_AUTH_GENERIC_OAUTH_TOKEN_URL={{ _authelia_base }}/api/oidc/token
+      - GF_AUTH_GENERIC_OAUTH_API_URL={{ _authelia_base }}/api/oidc/userinfo
+      - GF_AUTH_GENERIC_OAUTH_LOGIN_ATTRIBUTE_PATH=preferred_username
+      - GF_AUTH_GENERIC_OAUTH_NAME_ATTRIBUTE_PATH=name
+      - GF_AUTH_GENERIC_OAUTH_EMAIL_ATTRIBUTE_PATH=email
+      - GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=contains(groups, 'lldap_admin') && 'Admin' || 'Viewer'
+      - GF_AUTH_GENERIC_OAUTH_ALLOW_SIGN_UP=true
+      - GF_AUTH_GENERIC_OAUTH_AUTO_LOGIN=true
+      - GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP=true
+      - GF_AUTH_SIGNOUT_REDIRECT_URL={{ _authelia_base }}/logout
+{% if grafana_oauth_tls_skip_verify | default(false) | bool %}
+      # TEST ONLY: environments without a valid certificate for the Authelia name.
+      - GF_AUTH_GENERIC_OAUTH_TLS_SKIP_VERIFY_INSECURE=true
+{% endif %}
+{% endif %}
+{% if auth_provider == 'authentik' %}
+      - GF_SECURITY_ADMIN_USER=grafana-builtin-admin
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+      - GF_AUTH_GENERIC_OAUTH_ENABLED=true
+      - GF_AUTH_GENERIC_OAUTH_NAME=Authentik
+      - GF_AUTH_GENERIC_OAUTH_CLIENT_ID=grafana
+      - GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET=${AUTHENTIK_OIDC_GRAFANA_SECRET}
+      - GF_AUTH_GENERIC_OAUTH_SCOPES=openid profile email
+      - GF_AUTH_GENERIC_OAUTH_AUTH_URL=https://auth.{{ drayve_domain }}/application/o/authorize/
+      - GF_AUTH_GENERIC_OAUTH_TOKEN_URL=http://authentik-server:9000/application/o/token/
+      - GF_AUTH_GENERIC_OAUTH_API_URL=http://authentik-server:9000/application/o/userinfo/
+      - GF_AUTH_GENERIC_OAUTH_LOGIN_ATTRIBUTE_PATH=preferred_username
+      - GF_AUTH_GENERIC_OAUTH_NAME_ATTRIBUTE_PATH=name
+      - GF_AUTH_GENERIC_OAUTH_EMAIL_ATTRIBUTE_PATH=email
+      - GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=contains(groups[*], 'authentik Admins') && 'Admin' || 'Viewer'
+      - GF_AUTH_GENERIC_OAUTH_ALLOW_SIGN_UP=true
+      - GF_AUTH_GENERIC_OAUTH_AUTO_LOGIN=true
+      - GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP=true
+      - GF_AUTH_SIGNOUT_REDIRECT_URL=https://auth.{{ drayve_domain }}/application/o/grafana/end-session/
+{% endif %}
+      - GF_FEATURE_TOGGLES_DISABLE=kubernetesDashboards
+{% if crowdsec_enabled %}
+      - GF_INSTALL_PLUGINS=yesoreyeram-infinity-datasource
+      - CROWDSEC_LAPI_KEY=${CROWDSEC_LAPI_KEY:-}
+{% endif %}
+{% if grafana_smtp_host | default('') | length > 0 %}
+      - GF_SMTP_ENABLED=true
+      - GF_SMTP_HOST=${GRAFANA_SMTP_HOST:-}:${GRAFANA_SMTP_PORT:-587}
+      - GF_SMTP_USER=${GRAFANA_SMTP_USER:-}
+      - GF_SMTP_PASSWORD=${GRAFANA_SMTP_PASSWORD:-}
+      - GF_SMTP_FROM_ADDRESS=${GRAFANA_SMTP_FROM_ADDRESS:-}
+{% endif %}
+{% if grafana_slack_token | default('') | length > 0 %}
+      # The slack-critical contact point reads $SLACK_TOKEN from the container env
+      # (Grafana's own var expansion in alerting provisioning).
+      - SLACK_TOKEN=${SLACK_TOKEN}
+{% endif %}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - grafana_plugins:/var/lib/grafana/plugins
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.grafana.rule=Host(`grafana.{{ drayve_domain }}`)"
+      - "traefik.http.routers.grafana.entrypoints=websecure"
+      - "traefik.http.routers.grafana.tls=true"
+      - "traefik.http.routers.grafana.tls.certresolver={{ traefik_certresolver }}"
+{% if auth_provider != 'none' %}
+      - "traefik.http.routers.grafana.middlewares=auth@file"
+{% endif %}
+      - "traefik.http.services.grafana.loadbalancer.server.port=3000"
+{% if grafana_health_allowlist | default([]) | length > 0 %}
+      # Optional: /api/health (exact path) reachable without auth@file from the listed sources only.
+      - "traefik.http.routers.grafana-health.rule=Host(`grafana.{{ drayve_domain }}`) && Path(`/api/health`)"
+      - "traefik.http.routers.grafana-health.entrypoints=websecure"
+      - "traefik.http.routers.grafana-health.tls=true"
+      - "traefik.http.routers.grafana-health.tls.certresolver={{ traefik_certresolver }}"
+      - "traefik.http.routers.grafana-health.priority=1000"
+      - "traefik.http.routers.grafana-health.middlewares=grafana-health-allowlist"
+      - "traefik.http.routers.grafana-health.service=grafana"
+      - "traefik.http.middlewares.grafana-health-allowlist.ipallowlist.sourcerange={{ grafana_health_allowlist | join(',') }}"
+{% endif %}
+{% endif %}
+
+{% if monitoring_services.loki | default(false) | bool %}
+  loki:
+    image: {{ loki_image }}
+    container_name: loki
+    restart: unless-stopped
+    mem_limit: {{ mem_loki }}
+    command: -config.file=/etc/loki/loki-config.yml
+    volumes:
+      - ./monitoring/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki_data:/loki
+{% endif %}
+
+{% if monitoring_services.alloy | default(false) | bool %}
+  alloy:
+    image: {{ alloy_image }}
+    container_name: alloy
+    restart: unless-stopped
+    mem_limit: {{ mem_alloy }}
+    command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/log:/var/log:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+{% if _deploy_alloy_basic_auth_user | default('') %}
+      - ./monitoring/alloy/loki-basic-auth-password:/etc/alloy/loki-basic-auth-password:ro
+{% endif %}
+{% endif %}
+
+volumes:
+  traefik_logs: {}
+{% if crowdsec_enabled %}
+  crowdsec_config: {}
+  crowdsec_db: {}
+{% endif %}
+{% if auth_lldap | default(false) | bool %}
+  lldap_data: {}
+{% endif %}
+{% if auth_provider == 'authentik' %}
+  authentik_pg_data: {}
+  authentik_data: {}
+  authentik_redis_data: {}
+{% endif %}
+{% if monitoring_services.prometheus | default(false) | bool %}
+  prometheus_data: {}
+{% endif %}
+{% if monitoring_services.grafana | default(false) | bool %}
+  grafana_data: {}
+  grafana_plugins: {}
+{% endif %}
+{% if monitoring_services.loki | default(false) | bool %}
+  loki_data: {}
+{% endif %}
+{% if monitoring_services.alloy | default(false) | bool %}
+  alloy_data: {}
+{% endif %}

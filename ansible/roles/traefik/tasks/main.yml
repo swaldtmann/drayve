@@ -10,6 +10,10 @@
     clacks_enabled: "{{ headers.clacks | default(clacks_enabled) | default(false) | bool }}"
   tags: [traefik]
 
+- name: Validate Traefik LAN / entrypoint settings
+  ansible.builtin.import_tasks: entrypoints_validate.yml
+  tags: [traefik]
+
 - name: Create Traefik directories
   ansible.builtin.file:
     path: "{{ item }}"
@@ -182,6 +186,30 @@
     path: "{{ traefik_dynamic_dir }}/clacks.yml"
     state: absent
   when: not (clacks_enabled)
+  tags: [traefik]
+
+# === Entrypoint allowlists (opt-in, traefik_entrypoint_allowlist / traefik_extra_entrypoints) ===
+# One dynamic file holds `entrypoint-allowlist` (attached to websecure in
+# config/traefik/traefik.yml.j2) and `<name>-allowlist` per extra entrypoint.
+- name: Deploy entrypoint allowlist middlewares
+  ansible.builtin.template:
+    src: entrypoint-allowlists.yml.j2
+    dest: "{{ traefik_dynamic_dir }}/entrypoint-allowlists.yml"
+    owner: "{{ drayve_user }}"
+    group: "{{ drayve_group }}"
+    mode: "0644"
+  when: >-
+    (traefik_entrypoint_allowlist | default([]) | length > 0) or
+    (traefik_extra_entrypoints | default([]) | selectattr('allowlist', 'defined') | map(attribute='allowlist') | select | list | length > 0)
+  tags: [traefik]
+
+- name: Remove entrypoint allowlist middlewares when unused
+  ansible.builtin.file:
+    path: "{{ traefik_dynamic_dir }}/entrypoint-allowlists.yml"
+    state: absent
+  when: >-
+    not ((traefik_entrypoint_allowlist | default([]) | length > 0) or
+    (traefik_extra_entrypoints | default([]) | selectattr('allowlist', 'defined') | map(attribute='allowlist') | select | list | length > 0))
   tags: [traefik]
 
 # === CrowdSec middleware ===

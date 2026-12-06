@@ -16,8 +16,11 @@ services:
     restart: unless-stopped
     mem_limit: {{ mem_traefik }}
     ports:
-      - "80:80"
-      - "443:443"
+      - "{{ (traefik_bind_address ~ ':') if traefik_bind_address | default('', true) else '' }}80:80"
+      - "{{ (traefik_bind_address ~ ':') if traefik_bind_address | default('', true) else '' }}443:443"
+{% for _ep in traefik_extra_entrypoints | default([]) %}
+      - "{{ _ep.host_ip }}:{{ _ep.host_port }}:{{ _ep.container_port }}"
+{% endfor %}
     environment:
 {% for var in acme_dns_env_vars | default(['HETZNER_API_TOKEN']) %}
       - {{ var }}=${{ '{' }}{{ var }}:-}

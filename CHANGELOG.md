@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.6] - 2026-12-06
+
+### Added
+- Four optional Traefik settings for LAN hosts (Ansible variables, all off by default; an unset stack renders unchanged): `traefik_access_log_drop_client_ip` (access log without client address), `traefik_bind_address` (publish 80/443 on one host address), `traefik_entrypoint_allowlist` (`ipAllowList` in front of the `websecure` entrypoint) and `traefik_extra_entrypoints` (additional, separately bound entrypoints with optional allowlist). Invalid values stop the deploy. See `docs/configuration.md`. Backport onto 0.11.5.
+
 ## [0.11.5] - 2026-11-24
 
 ### Fixed
