@@ -19,9 +19,12 @@ entryPoints:
           scheme: https
   websecure:
     address: ":443"
-{% if crowdsec_enabled | default(true) or clacks_enabled | default(false) %}
+{% if crowdsec_enabled | default(true) or clacks_enabled | default(false) or traefik_entrypoint_allowlist | default([]) | length > 0 %}
     http:
       middlewares:
+{% if traefik_entrypoint_allowlist | default([]) | length > 0 %}
+        - entrypoint-allowlist@file
+{% endif %}
 {% if crowdsec_enabled | default(true) %}
         - crowdsec@file
 {% endif %}
@@ -35,10 +38,34 @@ entryPoints:
 {% for proxy in (security | default({})).trusted_proxies | default([]) %}
         - "{{ proxy }}"
 {% endfor %}
+{% for ep in traefik_extra_entrypoints | default([]) %}
+  {{ ep.name }}:
+    address: ":{{ ep.container_port }}"
+{% if ep.allowlist | default([]) | length > 0 or clacks_enabled | default(false) %}
+    http:
+      middlewares:
+{% if ep.allowlist | default([]) | length > 0 %}
+        - {{ ep.name }}-allowlist@file
+{% endif %}
+{% if clacks_enabled | default(false) %}
+        - clacks@file
+{% endif %}
+{% endif %}
+{% endfor %}
 
 accessLog:
   filePath: /var/log/traefik/access.log
   bufferingSize: 100
+{% if traefik_access_log_drop_client_ip | default(false) %}
+  fields:
+    defaultMode: keep
+    names:
+      ClientHost: drop
+      ClientAddr: drop
+      ClientUsername: drop
+    headers:
+      defaultMode: drop
+{% endif %}
 
 metrics:
   prometheus:

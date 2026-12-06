@@ -115,3 +115,27 @@ traefik_access_log_path: "{{ (docker_daemon_extra | default({}))['data-root'] | 
 # Container that receives USR1 (reopen log file) after rotation —
 # `container_name` in ansible/templates/docker-compose.yml.j2.
 traefik_container_name: traefik
+
+# === LAN / restricted-ingress options (all off by default) ===
+# Access log without client address: ClientHost, ClientAddr and ClientUsername
+# are dropped and no request header is logged (so no X-Forwarded-For either).
+# Side effect: CrowdSec reads the client IP from this log; with it dropped the
+# traefik parser has nothing to ban on. Use together with crowdsec off.
+traefik_access_log_drop_client_ip: false
+
+# Publish ports 80 and 443 on this host address only ("10.0.0.5:80:80"),
+# instead of all addresses. Empty = all addresses. IPv4, or IPv6 in brackets.
+traefik_bind_address: ""
+
+# CIDR / IP list. Not empty: ipAllowList middleware `entrypoint-allowlist`
+# (file provider) as FIRST middleware of the websecure entrypoint. Does not
+# apply to the `web` entrypoint (port 80 only redirects to https).
+traefik_entrypoint_allowlist: []
+
+# Additional entrypoints, bound separately. Each item:
+#   name: [a-z0-9-]+, not web/websecure/traefik     (router label:
+#         traefik.http.routers.<x>.entrypoints=<name>)
+#   host_ip, host_port, container_port              (published as
+#         "<host_ip>:<host_port>:<container_port>"; container_port not 80/443)
+#   allowlist: optional CIDR list (middleware `<name>-allowlist@file`)
+traefik_extra_entrypoints: []

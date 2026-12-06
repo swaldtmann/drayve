@@ -1,0 +1,73 @@
+api:
+  dashboard: true
+
+{% if crowdsec_enabled | default(true) %}
+experimental:
+  plugins:
+    bouncer:
+      moduleName: github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
+      version: v1.8.1
+{% endif %}
+
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+  websecure:
+    address: ":443"
+{% if crowdsec_enabled | default(true) or clacks_enabled | default(false) %}
+    http:
+      middlewares:
+{% if crowdsec_enabled | default(true) %}
+        - crowdsec@file
+{% endif %}
+{% if clacks_enabled | default(false) %}
+        - clacks@file
+{% endif %}
+{% endif %}
+    forwardedHeaders:
+      trustedIPs:
+        - "172.16.0.0/12"
+{% for proxy in (security | default({})).trusted_proxies | default([]) %}
+        - "{{ proxy }}"
+{% endfor %}
+
+accessLog:
+  filePath: /var/log/traefik/access.log
+  bufferingSize: 100
+
+metrics:
+  prometheus:
+    addEntryPointsLabels: true
+    addRoutersLabels: true
+    addServicesLabels: true
+
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: {{ acme_email }}
+      storage: /certs/acme.json
+      httpChallenge:
+        entryPoint: web
+  letsencrypt-dns:
+    acme:
+      email: {{ acme_email }}
+      storage: /certs/acme-dns.json
+      dnsChallenge:
+        provider: {{ acme_dns_provider | default('hetzner') }}
+        propagation:
+          delayBeforeChecks: {{ acme_dns_propagation_delay | default(30) }}
+
+providers:
+  docker:
+    exposedByDefault: false
+  file:
+    directory: /config/dynamic/
+    watch: true
+
+log:
+  level: WARN
