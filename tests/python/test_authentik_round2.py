@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 from jinja2 import Environment
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ROLE = REPO_ROOT / "ansible" / "roles" / "authentik"
@@ -25,6 +26,7 @@ COMPOSE = REPO_ROOT / "ansible" / "templates" / "docker-compose.yml.j2"
 
 BASE_VARS = dict(
     drayve_domain="example.test",
+    drayve_hosts=default_hosts("example.test"),
     authentik_oidc_grafana_secret="dummy",
     authentik_ldap_enabled=True,
     authentik_ldap_host="ldap.example.test",
@@ -124,6 +126,7 @@ def _default(name):
     ({"drayve_domain": "example.test", "landing_domain": "dash.example.test"}, "dash.example.test"),
 ])
 def test_landing_domain_default_falls_back_to_drayve_domain(ctx, expected):
+    ctx = {**ctx, "drayve_hosts": default_hosts(ctx["drayve_domain"], ctx.get("services"))}
     assert Environment().from_string(_default("authentik_landing_domain")).render(**ctx) == expected
 
 

@@ -83,7 +83,7 @@ session:
 {% endif %}
   cookies:
     - domain: "{{ (auth | default({})).cookie_domain | default(drayve_domain, true) }}"
-      authelia_url: "{{ (auth | default({})).portal_url | default('https://auth.' ~ drayve_domain, true) }}"
+      authelia_url: "{{ (auth | default({})).portal_url | default('https://' ~ drayve_hosts.auth, true) }}"
 
 storage:
   encryption_key: "{{ authelia_storage_encryption_key }}"

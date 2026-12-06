@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AUTHELIA_TEMPLATE = REPO_ROOT / "config" / "authelia" / "configuration.yml.j2"
@@ -46,6 +47,7 @@ def render(ansible_jinja_env):
     template = env.get_template(AUTHELIA_TEMPLATE.name)
     base_ctx = {
         "drayve_domain": "example.com",
+        "drayve_hosts": default_hosts("example.com"),
         "auth_lldap": False,
         "lldap_port": 3890,
         "lldap_base_dn": "DC=drayve,DC=local",

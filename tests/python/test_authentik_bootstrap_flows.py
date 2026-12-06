@@ -19,6 +19,7 @@ import importlib.util
 from pathlib import Path
 
 import pytest
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE_DIR = REPO_ROOT / "ansible" / "roles" / "authentik" / "templates"
@@ -35,6 +36,7 @@ def bootstrap(ansible_jinja_env, tmp_path):
     env.filters["ternary"] = lambda cond, yes, no=None: yes if cond else no
     rendered = env.get_template("bootstrap.py.j2").render(
         drayve_domain="example.test",
+        drayve_hosts=default_hosts("example.test"),
         authentik_oidc_grafana_secret="dummy",
         authentik_ldap_enabled=False,
         authentik_ldap_host="ldap.example.test",

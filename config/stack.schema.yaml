@@ -394,6 +394,45 @@ properties:
             pattern: "[\\r\\n]"
         default: []
 
+  hosts:
+    type: object
+    description: >
+      Optional hostnames (FQDN, lowercase, no scheme/port/path) of the built-in
+      services. Each defaults to <service>.<stack.domain>; landing defaults to
+      stack.domain (or services.landing.domain when set). A name outside
+      *.<stack.domain> needs its own DNS record, and Traefik must be able to
+      get a certificate for it (HTTP-01 works for any name pointing at this
+      host; acme_challenge "dns" only if the DNS provider manages that zone).
+      With auth.provider=authelia the auth host must sit under
+      auth.cookie_domain.
+    additionalProperties: false
+    properties:
+      auth:
+        type: string
+        description: >
+          Authelia / Authentik portal. Default auth.<stack.domain>.
+        pattern: "^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+      grafana:
+        type: string
+        description: >
+          Grafana. Default grafana.<stack.domain>.
+        pattern: "^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+      traefik:
+        type: string
+        description: >
+          Traefik dashboard. Default traefik.<stack.domain>.
+        pattern: "^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+      ldap:
+        type: string
+        description: >
+          LLDAP web UI. Default ldap.<stack.domain>.
+        pattern: "^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+      landing:
+        type: string
+        description: >
+          Landing page. Default stack.domain.
+        pattern: "^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+
   headers:
     type: object
     properties:

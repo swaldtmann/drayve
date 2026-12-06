@@ -65,7 +65,7 @@
 
 - name: Resolve landing_domain from stack.yaml
   ansible.builtin.set_fact:
-    landing_domain: "{{ (services.landing.domain | default('')) or drayve_domain }}"
+    landing_domain: "{{ drayve_hosts.landing }}"
   tags: [deploy]
 
 - name: Resolve acme_email from stack.yaml

@@ -27,6 +27,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VALIDATOR_PATH = REPO_ROOT / "scripts" / "validate-stack.py"
@@ -200,6 +201,7 @@ def test_template_renders_policy_so_newline_cannot_add_a_rule(ansible_jinja_env)
     tpl = env.get_template("configuration.yml.j2")
     rendered = tpl.render(
         drayve_domain=DOMAIN,
+        drayve_hosts=default_hosts(DOMAIN),
         auth_lldap=True,
         authelia_ldap_password="x",
         authelia_session_secret="s",

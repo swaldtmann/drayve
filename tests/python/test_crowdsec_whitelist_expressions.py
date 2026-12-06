@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TRAEFIK_ROLE = REPO_ROOT / "ansible" / "roles" / "traefik"
@@ -73,6 +74,7 @@ def render_compose(ansible_jinja_env):
             "security": security,
             "monitoring_services": {},
             "drayve_domain": "example.test",
+            "drayve_hosts": default_hosts("example.test"),
         }
         return yaml.safe_load(template.render(**ctx))
 

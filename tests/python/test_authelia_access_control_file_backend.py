@@ -28,6 +28,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AUTHELIA_TPL_DIR = REPO_ROOT / "config" / "authelia"
@@ -89,6 +90,7 @@ def render_config(jenv):
     tpl = env.get_template(CONFIG_TEMPLATE)
     base = {
         "drayve_domain": "example.com",
+        "drayve_hosts": default_hosts("example.com"),
         "auth_lldap": True,
         "lldap_port": 3890,
         "lldap_base_dn": "DC=drayve,DC=local",
@@ -134,6 +136,7 @@ def render_compose(jenv):
             "auth_provider": "authelia",
             "auth_lldap": False,
             "drayve_domain": "example.com",
+            "drayve_hosts": default_hosts("example.com"),
             "traefik_certresolver": "le",
             "mem_authelia": "256m",
             "mem_lldap": "128m",

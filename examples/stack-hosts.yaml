@@ -1,0 +1,30 @@
+# Service hostnames outside the stack domain.
+# `hosts` overrides single built-in names; everything not listed stays
+# <service>.<stack.domain>. See docs/configuration.md, section "hosts".
+# Here the Authentik portal lives under a different domain than the stack.
+
+drayve_version: "0.1.0"
+
+stack:
+  name: myserver
+  domain: lancre.example.com
+  acme_email: ops@example.org
+
+hosts:
+  auth: auth.example.org
+
+provider:
+  type: manual
+
+auth:
+  provider: authentik
+  admin_group: infra-admins
+
+monitoring:
+  profile: light
+
+secrets:
+  mode: quickstart
+
+backup:
+  enabled: false

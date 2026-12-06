@@ -16,6 +16,9 @@ import urllib.error
 
 DOMAIN = "{{ drayve_domain }}"
 LANDING_DOMAIN = "{{ authentik_landing_domain }}"
+AUTH_HOST = "{{ drayve_hosts.auth }}"
+GRAFANA_HOST = "{{ drayve_hosts.grafana }}"
+TRAEFIK_HOST = "{{ drayve_hosts.traefik }}"
 ADMIN_GROUP = {{ authentik_admin_group | tojson }}
 GRAFANA_SECRET = "{{ authentik_oidc_grafana_secret }}"
 
@@ -202,11 +205,11 @@ def get_embedded_outpost(api):
 
 
 def ensure_outpost_host(api, outpost_pk):
-    """Set authentik_host of the embedded outpost to https://auth.<domain> (idempotent).
+    """Set authentik_host of the embedded outpost to https://<hosts.auth> (idempotent).
 
     Unset, forwardAuth redirects point at http://localhost/application/o/authorize/.
     """
-    host = f"https://auth.{DOMAIN}"
+    host = f"https://{AUTH_HOST}"
     config = dict(api.get(f"/outposts/instances/{outpost_pk}/").get("config") or {})
     if config.get("authentik_host") == host:
         return
@@ -579,7 +582,7 @@ def main():
     for name, host, slug in [
         ("whoami", f"https://whoami.{DOMAIN}", "whoami"),
         ("landing", f"https://{LANDING_DOMAIN}", "landing"),
-        ("traefik-dashboard", f"https://traefik.{DOMAIN}", "traefik-dashboard"),
+        ("traefik-dashboard", f"https://{TRAEFIK_HOST}", "traefik-dashboard"),
     ]:
         pk = ensure_proxy_provider(api, name, host, auth_flow, inval_flow)
         app_pks.append(ensure_application(api, name.replace("-", " ").title(), slug, pk))
@@ -588,7 +591,7 @@ def main():
     # 6. Grafana OIDC
     gf_pk = ensure_oauth2_provider(
         api, "grafana", "grafana", GRAFANA_SECRET,
-        f"https://grafana.{DOMAIN}/login/generic_oauth",
+        f"https://{GRAFANA_HOST}/login/generic_oauth",
         auth_flow, inval_flow, scope_mappings=get_oauth2_scope_mappings(api),
     )
     app_pks.append(ensure_application(api, "Grafana", "grafana", gf_pk))

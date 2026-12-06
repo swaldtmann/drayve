@@ -75,7 +75,7 @@
     <section>
       <h2>Auth</h2>
       <div class="grid">
-        <a href="https://auth.{{ drayve_domain }}" target="_blank" class="card">
+        <a href="https://{{ drayve_hosts.auth }}" target="_blank" class="card">
           <div class="card-header">
             <div class="card-title"><span class="icon">&#x1F510;</span><h3>Authelia</h3></div>
             <span class="badge">auth</span>
@@ -83,7 +83,7 @@
           <p>Login &amp; Single Sign-On</p>
         </a>
 {% if auth_lldap | default(false) | bool %}
-        <a href="https://ldap.{{ drayve_domain }}" target="_blank" class="card">
+        <a href="https://{{ drayve_hosts.ldap }}" target="_blank" class="card">
           <div class="card-header">
             <div class="card-title"><span class="icon">&#x1F465;</span><h3>LLDAP</h3></div>
             <span class="badge">ldap</span>
@@ -114,35 +114,35 @@
     <section>
       <h2>Monitoring</h2>
       <div class="grid">
-        <a href="https://grafana.{{ drayve_domain }}" target="_blank" class="card">
+        <a href="https://{{ drayve_hosts.grafana }}" target="_blank" class="card">
           <div class="card-header">
             <div class="card-title"><span class="icon">&#x1F4CA;</span><h3>Grafana</h3></div>
             <span class="badge">grafana</span>
           </div>
           <p>Dashboards, metrics, logs</p>
         </a>
-        <a href="https://grafana.{{ drayve_domain }}/d/drayve-overview" target="_blank" class="card">
+        <a href="https://{{ drayve_hosts.grafana }}/d/drayve-overview" target="_blank" class="card">
           <div class="card-header">
             <div class="card-title"><span class="icon">&#x1F4CB;</span><h3>Stack Overview</h3></div>
             <span class="badge">dashboard</span>
           </div>
           <p>Services, uptime, alerts</p>
         </a>
-        <a href="https://grafana.{{ drayve_domain }}/d/drayve-host" target="_blank" class="card">
+        <a href="https://{{ drayve_hosts.grafana }}/d/drayve-host" target="_blank" class="card">
           <div class="card-header">
             <div class="card-title"><span class="icon">&#x1F5A5;</span><h3>Host</h3></div>
             <span class="badge">dashboard</span>
           </div>
           <p>CPU, memory, disk, network</p>
         </a>
-        <a href="https://grafana.{{ drayve_domain }}/d/drayve-containers" target="_blank" class="card">
+        <a href="https://{{ drayve_hosts.grafana }}/d/drayve-containers" target="_blank" class="card">
           <div class="card-header">
             <div class="card-title"><span class="icon">&#x1F4E6;</span><h3>Containers</h3></div>
             <span class="badge">dashboard</span>
           </div>
           <p>Container metrics, restarts</p>
         </a>
-        <a href="https://grafana.{{ drayve_domain }}/d/drayve-traefik" target="_blank" class="card">
+        <a href="https://{{ drayve_hosts.grafana }}/d/drayve-traefik" target="_blank" class="card">
           <div class="card-header">
             <div class="card-title"><span class="icon">&#x1F6E3;</span><h3>Traefik</h3></div>
             <span class="badge">dashboard</span>
@@ -150,7 +150,7 @@
           <p>Requests, latency, status codes</p>
         </a>
 {% if monitoring_services.loki | default(false) | bool %}
-        <a href="https://grafana.{{ drayve_domain }}/d/loki-logs" target="_blank" class="card">
+        <a href="https://{{ drayve_hosts.grafana }}/d/loki-logs" target="_blank" class="card">
           <div class="card-header">
             <div class="card-title"><span class="icon">&#x1F4DC;</span><h3>Logs</h3></div>
             <span class="badge">dashboard</span>
@@ -159,7 +159,7 @@
         </a>
 {% endif %}
 {% if crowdsec_enabled %}
-        <a href="https://grafana.{{ drayve_domain }}/d/crowdsec-overview" target="_blank" class="card">
+        <a href="https://{{ drayve_hosts.grafana }}/d/crowdsec-overview" target="_blank" class="card">
           <div class="card-header">
             <div class="card-title"><span class="icon">&#x1F6E1;</span><h3>CrowdSec</h3></div>
             <span class="badge">dashboard</span>
@@ -197,7 +197,7 @@
     <section>
       <h2>Infrastructure</h2>
       <div class="grid">
-        <a href="https://traefik.{{ drayve_domain }}" target="_blank" class="card">
+        <a href="https://{{ drayve_hosts.traefik }}" target="_blank" class="card">
           <div class="card-header">
             <div class="card-title"><span class="icon">&#x1F6E3;</span><h3>Traefik</h3></div>
             <span class="badge">reverse proxy</span>
@@ -206,7 +206,7 @@
         </a>
 {% if crowdsec_enabled %}
 {% if monitoring_services.grafana | default(false) | bool %}
-        <a href="https://grafana.{{ drayve_domain }}/d/crowdsec-overview" target="_blank" class="card">
+        <a href="https://{{ drayve_hosts.grafana }}/d/crowdsec-overview" target="_blank" class="card">
           <div class="card-header">
             <div class="card-title"><span class="icon">&#x1F6E1;</span><h3>CrowdSec</h3></div>
             <span class="badge">active</span>

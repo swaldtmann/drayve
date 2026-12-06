@@ -20,8 +20,39 @@ Everything else has sensible defaults. This gives you: basic auth, full monitori
 | Key | Type | Description |
 |-----|------|-------------|
 | `name` | string | Server name. Used for inventory, hcloud, DNS. Pattern: `^[a-z][a-z0-9-]*$` |
-| `domain` | string | Primary domain. Services are exposed as subdomains (`grafana.<domain>`, `traefik.<domain>`, etc.) |
+| `domain` | string | Primary domain. Services are exposed as subdomains (`grafana.<domain>`, `traefik.<domain>`, etc.); override single names with [`hosts`](#hosts-optional) |
 | `acme_email` | string | Email for Let's Encrypt certificate notifications. Required for TLS. |
+
+### `hosts` (optional)
+
+Hostnames of the built-in services. Each defaults to `<service>.<stack.domain>`, so a stack without this block behaves exactly as before.
+
+| Key | Default | Service |
+|-----|---------|---------|
+| `auth` | `auth.<stack.domain>` | Authelia / Authentik portal |
+| `grafana` | `grafana.<stack.domain>` | Grafana |
+| `traefik` | `traefik.<stack.domain>` | Traefik dashboard |
+| `ldap` | `ldap.<stack.domain>` | LLDAP web UI |
+| `landing` | `<stack.domain>` (or `services.landing.domain` if set) | Landing page |
+
+Values are lowercase FQDNs: no scheme, port or path. An empty value counts as unset. `make validate` rejects anything else, and unknown keys.
+
+```yaml
+stack:
+  domain: lancre.example.de
+hosts:
+  auth: auth.example.org   # everything else stays <service>.lancre.example.de
+```
+
+All templates and scripts read one derived variable, `drayve_hosts.<service>` (defined in `ansible/inventory/group_vars/all/vars.yml`). `tests/python/test_service_hosts.py` fails if a `<service>.{{ drayve_domain }}` is hard-wired again.
+
+**A host outside `*.<stack.domain>` needs more than the override:**
+
+- **DNS:** create the record yourself (A/AAAA to this host). Drayve only writes DNS for the host it provisions.
+- **Certificate:** Traefik requests one certificate per router host, with no wildcard. With the default `acme_challenge: http` (HTTP-01) any name that resolves to this host works. With `acme_challenge: dns` the DNS provider token must manage the zone of that name, otherwise issuance fails.
+- **Authelia:** the session cookie cannot span two registrable domains. The auth host must sit under `auth.cookie_domain` (checked by `make validate` and the deploy preflight), so a protected app on another domain cannot use Authelia's forward auth. Grafana's OIDC login does not need a shared cookie.
+- **Authentik:** proxy providers run in `forward_single` mode (one cookie per app host), which does not need a shared cookie domain. The embedded outpost's `authentik_host` and the Grafana OIDC redirect URI follow `hosts.auth` / `hosts.grafana` on the next bootstrap. The outpost router matches `*.<stack.domain>` plus, when they sit elsewhere, `hosts.traefik` and `hosts.landing`. Apps you add under other domains need their own outpost route in their compose override.
+- **Not covered:** the `whoami` proxy provider that the Authentik bootstrap creates is still `whoami.<stack.domain>`. Compose overrides and `apps[]` entries name their own hosts.
 
 ### `provider`
 

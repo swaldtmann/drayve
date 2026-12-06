@@ -64,14 +64,14 @@
 - name: Drayve auth preflight — portal must sit under the Authelia cookie domain
   ansible.builtin.assert:
     that:
-      - (auth.portal_url | default('https://auth.' ~ drayve_domain, true)).startswith('https://')
+      - (auth.portal_url | default('https://' ~ drayve_hosts.auth, true)).startswith('https://')
       - >-
-        (auth.portal_url | default('https://auth.' ~ drayve_domain, true) | urlsplit('hostname'))
+        (auth.portal_url | default('https://' ~ drayve_hosts.auth, true) | urlsplit('hostname'))
         == (auth.cookie_domain | default(drayve_domain, true))
-        or (auth.portal_url | default('https://auth.' ~ drayve_domain, true) | urlsplit('hostname'))
+        or (auth.portal_url | default('https://' ~ drayve_hosts.auth, true) | urlsplit('hostname'))
         .endswith('.' ~ (auth.cookie_domain | default(drayve_domain, true)))
     fail_msg: >-
-      auth.portal_url ({{ auth.portal_url | default('https://auth.' ~ drayve_domain, true) }})
+      auth.portal_url ({{ auth.portal_url | default('https://' ~ drayve_hosts.auth, true) }})
       must use https:// and its host must equal or be a subdomain of the cookie domain
       auth.cookie_domain ({{ auth.cookie_domain | default(drayve_domain, true) }}).
   when:
@@ -89,7 +89,7 @@
       in only through that client (login form disabled). Add it to your list,
       e.g.: {id: grafana, name: Grafana, authorization_policy: one_factor,
       consent_mode: implicit, claims_policy: grafana,
-      redirect_uris: ["https://grafana.{{ drayve_domain }}/login/generic_oauth"],
+      redirect_uris: ["https://{{ drayve_hosts.grafana }}/login/generic_oauth"],
       scopes: [openid, profile, email, groups]}.
       See docs/auth-oidc-clients.md
   when:

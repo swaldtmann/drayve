@@ -23,6 +23,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PREFLIGHT_TASKS = REPO_ROOT / "ansible" / "tasks" / "auth_preflight.yml"
@@ -198,7 +199,8 @@ def _run_preflight(tmp_path: Path, **extra_vars: object) -> subprocess.Completed
             """
         )
     )
-    cmd = ["ansible-playbook", "-i", "localhost,", str(wrapper), "-e", f"drayve_domain={DOMAIN}"]
+    cmd = ["ansible-playbook", "-i", "localhost,", str(wrapper), "-e", f"drayve_domain={DOMAIN}",
+           "-e", json.dumps({"drayve_hosts": default_hosts(DOMAIN)})]
     if extra_vars:
         cmd += ["-e", json.dumps(extra_vars)]
     env = {"ANSIBLE_LOCALHOST_WARNING": "False", "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False"}

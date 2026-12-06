@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATES = REPO_ROOT / "ansible" / "roles" / "traefik" / "templates"
@@ -57,6 +58,7 @@ def _rendered_unit_url(**ctx: object) -> str:
     )
     jenv = jinja2.Environment(undefined=jinja2.StrictUndefined)
     context = {"drayve_domain": "example.org", **ctx}
+    context["drayve_hosts"] = default_hosts("example.org", ctx.get("services"))
     context["bouncer_watchdog_check_url"] = jenv.from_string(
         defaults["bouncer_watchdog_check_url"]
     ).render(context)

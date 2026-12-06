@@ -29,6 +29,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TRAEFIK_TASKS = REPO_ROOT / "ansible" / "roles" / "traefik" / "tasks" / "main.yml"
@@ -94,6 +95,7 @@ def render_compose(ansible_jinja_env):
             "security": {},
             "monitoring_services": {"grafana": True},
             "drayve_domain": "mon.stream.example.org",
+            "drayve_hosts": default_hosts("mon.stream.example.org"),
             "mem_traefik": "128m",
             "mem_grafana": "256m",
             "grafana_image": "grafana/grafana:12.3.6",
@@ -111,6 +113,7 @@ def render_authelia(ansible_jinja_env):
     template = env.get_template(AUTHELIA_TEMPLATE.name)
     base = {
         "drayve_domain": "node01.stream.example.org",
+        "drayve_hosts": default_hosts("node01.stream.example.org"),
         "auth_lldap": False,
         "authelia_session_secret": "s",
         "authelia_storage_encryption_key": "k",
@@ -228,7 +231,8 @@ def render_landing(ansible_jinja_env):
     template = env.get_template("landing.html.j2")
 
     def _render(**overrides: object) -> str:
-        ctx = {"drayve_domain": "mon.stream.example.org", "monitoring_services": {}, "apps": []}
+        ctx = {"drayve_domain": "mon.stream.example.org", "monitoring_services": {}, "apps": [],
+               "drayve_hosts": default_hosts("mon.stream.example.org")}
         ctx.update(overrides)
         return template.render(**ctx)
 
@@ -388,7 +392,8 @@ def _run_preflight(tmp_path: Path, **extra_vars: object) -> subprocess.Completed
             """
         )
     )
-    cmd = ["ansible-playbook", "-i", "localhost,", str(wrapper), "-e", "drayve_domain=node01.stream.example.org"]
+    cmd = ["ansible-playbook", "-i", "localhost,", str(wrapper), "-e", "drayve_domain=node01.stream.example.org",
+           "-e", json.dumps({"drayve_hosts": default_hosts("node01.stream.example.org")})]
     if extra_vars:
         cmd += ["-e", json.dumps(extra_vars)]
     env = {"ANSIBLE_LOCALHOST_WARNING": "False", "ANSIBLE_INVENTORY_UNPARSED_WARNING": "False"}

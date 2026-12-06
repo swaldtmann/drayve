@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 import yaml
 from jinja2 import Environment
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TASKS_FILE = REPO_ROOT / "ansible" / "roles" / "monitoring" / "tasks" / "main.yml"
@@ -113,6 +114,7 @@ def _grafana_labels(**overrides) -> list[str]:
         "grafana_image": "grafana/grafana:x",
         "mem_grafana": "256m",
         "drayve_domain": "example.com",
+        "drayve_hosts": default_hosts("example.com"),
         "auth_provider": "authelia_remote",
         "crowdsec_enabled": False,
         "traefik_certresolver": "letsencrypt",

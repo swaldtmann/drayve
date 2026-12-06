@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AUTHELIA_TEMPLATE = REPO_ROOT / "config" / "authelia" / "configuration.yml.j2"
@@ -84,6 +85,7 @@ def resolve(ansible_available, tmp_path):
         extra = {
             "auth_provider": "authelia",
             "drayve_domain": DOMAIN,
+            "drayve_hosts": default_hosts(DOMAIN),
             "out_file": str(out),
             "host_secrets": {
                 "authelia_oidc_grafana_secret": "g-plain",
@@ -115,6 +117,7 @@ def render_cfg(ansible_jinja_env):
     def _render(clients: list[dict], policies: dict) -> tuple[str, dict]:
         ctx = {
             "drayve_domain": DOMAIN,
+            "drayve_hosts": default_hosts(DOMAIN),
             "auth_lldap": False,
             "lldap_port": 3890,
             "lldap_base_dn": "DC=drayve,DC=local",

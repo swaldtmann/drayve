@@ -27,6 +27,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_DIR = REPO_ROOT / "ansible" / "templates"
@@ -52,6 +53,7 @@ def render(ansible_jinja_env):
             "security": {},
             "monitoring_services": {"grafana": True},
             "drayve_domain": DOMAIN,
+            "drayve_hosts": default_hosts(DOMAIN),
             "mem_traefik": "128m",
             "mem_grafana": "256m",
             "mem_authelia": "128m",

@@ -22,6 +22,11 @@ ENUMS = {
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 PLACEHOLDER_EMAILS = {"you@example.com", "admin@example.com", ""}
 MODE_PATTERN = re.compile(r"^0?[0-7]{3,4}$")
+# FQDN, lowercase, at least two labels, no scheme/port/path (see `hosts:` in the schema).
+HOSTNAME_PATTERN = re.compile(
+    r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
+HOST_KEYS = ("auth", "grafana", "traefik", "ldap", "landing")
 HTTPS_URL_PATTERN = re.compile(r"""^https://[^\s"']+$""")
 
 
@@ -94,6 +99,28 @@ def validate(config):
             "Let's Encrypt will reject certificate requests without a valid email"
         )
 
+    # hosts: optional FQDN overrides of the built-in service hostnames
+    hosts = config.get("hosts")
+    if hosts is not None and not isinstance(hosts, dict):
+        errors.append("hosts must be a mapping of service name to FQDN")
+        hosts = None
+    for key, value in (hosts or {}).items():
+        if key not in HOST_KEYS:
+            errors.append(f"Unknown hosts.{key} (allowed: {', '.join(HOST_KEYS)})")
+        elif value in (None, ""):
+            continue
+        elif not HOSTNAME_PATTERN.match(str(value)):
+            errors.append(
+                f"Invalid hosts.{key}: '{value}' (lowercase FQDN like auth.example.org, "
+                "no scheme, port or path)"
+            )
+    hosts = hosts or {}
+
+    def effective_host(key, domain_fallback=None):
+        """hosts.<key>, else the default <key>.<stack.domain> (same rule as drayve_hosts)."""
+        domain = get_nested(config, "stack.domain") or domain_fallback
+        return hosts.get(key) or (f"{key}.{domain}" if domain else None)
+
     # lldap only with authelia
     auth = config.get("auth", {})
     if auth is None:
@@ -150,11 +177,12 @@ def validate(config):
     # authelia: portal must sit under the session cookie domain
     # (https://www.authelia.com/configuration/session/introduction/)
     if auth.get("provider") == "authelia" and (
-        auth.get("cookie_domain") or auth.get("portal_url")
+        auth.get("cookie_domain") or auth.get("portal_url") or hosts.get("auth")
     ):
         domain = get_nested(config, "stack.domain")
         cookie_domain = auth.get("cookie_domain") or domain
-        portal_url = auth.get("portal_url") or (f"https://auth.{domain}" if domain else None)
+        auth_host = effective_host("auth")
+        portal_url = auth.get("portal_url") or (f"https://{auth_host}" if auth_host else None)
         if cookie_domain and portal_url:
             if not str(portal_url).startswith("https://"):
                 errors.append(
@@ -183,7 +211,7 @@ def validate(config):
             isinstance(c, dict) and c.get("id") == "grafana" for c in clients
         )
         if grafana_on and not has_grafana:
-            domain = get_nested(config, "stack.domain") or "<domain>"
+            grafana_host = effective_host("grafana", "<domain>")
             errors.append(
                 "auth.oidc_clients replaces the default client list and has no client "
                 "with id: grafana, but Grafana is deployed with auth.provider=authelia "
@@ -191,7 +219,7 @@ def validate(config):
                 "to your list, e.g.: {id: grafana, name: Grafana, "
                 "authorization_policy: one_factor, consent_mode: implicit, "
                 "claims_policy: grafana, "
-                f'redirect_uris: ["https://grafana.{domain}/login/generic_oauth"], '
+                f'redirect_uris: ["https://{grafana_host}/login/generic_oauth"], '
                 "scopes: [openid, profile, email, groups]}. "
                 "See docs/auth-oidc-clients.md"
             )

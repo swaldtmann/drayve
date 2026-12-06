@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AUTHELIA_TPL_DIR = REPO_ROOT / "config" / "authelia"
@@ -42,6 +43,7 @@ def render_compose(ansible_jinja_env):
             "auth_provider": "authelia",
             "auth_lldap": False,
             "drayve_domain": "example.com",
+            "drayve_hosts": default_hosts("example.com"),
             "traefik_certresolver": "le",
             "mem_authelia": "256m",
             "mem_lldap": "128m",
@@ -180,7 +182,7 @@ def test_configuration_points_to_file_inside_users_directory(ansible_jinja_env):
     env = ansible_jinja_env(AUTHELIA_TPL_DIR)
     env.trim_blocks = True
     out = env.get_template("configuration.yml.j2").render(
-        drayve_domain="example.com", auth_lldap=False,
+        drayve_domain="example.com", drayve_hosts=default_hosts("example.com"), auth_lldap=False,
         authelia_session_secret="s", authelia_storage_encryption_key="k",
         authelia_jwt_secret="j", authelia_oidc_hmac_secret="h",
         authelia_jwks_pem="x", authelia_oidc_clients=[],

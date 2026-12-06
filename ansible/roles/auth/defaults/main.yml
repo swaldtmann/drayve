@@ -19,7 +19,7 @@ authelia_oidc_clients_default:
     name: Grafana
     authorization_policy: one_factor
     redirect_uris:
-      - "https://grafana.{{ drayve_domain }}/login/generic_oauth"
+      - "https://{{ drayve_hosts.grafana }}/login/generic_oauth"
     scopes:
       - openid
       - profile

@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 import yaml
 from jinja2 import Environment
+from hosts_ctx import default_hosts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ROLE = REPO_ROOT / "ansible" / "roles" / "authentik"
@@ -27,6 +28,7 @@ VALIDATOR = REPO_ROOT / "scripts" / "validate-stack.py"
 
 BASE_VARS = dict(
     drayve_domain="example.test",
+    drayve_hosts=default_hosts("example.test"),
     authentik_oidc_grafana_secret="dummy",
     authentik_ldap_enabled=True,
     authentik_ldap_host="ldap.example.test",
