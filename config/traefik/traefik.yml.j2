@@ -56,15 +56,22 @@ entryPoints:
 accessLog:
   filePath: /var/log/traefik/access.log
   bufferingSize: 100
-{% if traefik_access_log_drop_client_ip | default(false) %}
+{% if traefik_access_log_drop_client_ip | default(false) or traefik_access_log_drop_request_path | default(false) %}
   fields:
     defaultMode: keep
     names:
+{% if traefik_access_log_drop_client_ip | default(false) %}
       ClientHost: drop
       ClientAddr: drop
       ClientUsername: drop
+{% endif %}
+{% if traefik_access_log_drop_request_path | default(false) %}
+      RequestPath: drop
+{% endif %}
+{% if traefik_access_log_drop_client_ip | default(false) %}
     headers:
       defaultMode: drop
+{% endif %}
 {% endif %}
 
 metrics:

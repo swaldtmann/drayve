@@ -9,6 +9,12 @@
     fail_msg: "traefik_access_log_drop_client_ip must be a boolean (true/false)"
     quiet: true
 
+- name: Validate traefik_access_log_drop_request_path
+  ansible.builtin.assert:
+    that: traefik_access_log_drop_request_path | default(false) is boolean
+    fail_msg: "traefik_access_log_drop_request_path must be a boolean (true/false)"
+    quiet: true
+
 - name: Validate traefik_bind_address
   ansible.builtin.assert:
     that:

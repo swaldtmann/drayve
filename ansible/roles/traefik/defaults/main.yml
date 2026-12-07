@@ -123,6 +123,12 @@ traefik_container_name: traefik
 # traefik parser has nothing to ban on. Use together with crowdsec off.
 traefik_access_log_drop_client_ip: false
 
+# Access log without the `RequestPath` field. Traefik logs the request path
+# including the query string, so tokens passed as parameters (e.g. Jellyfin
+# `?api_key=`) end up in the log. Usage per router stays countable through the
+# `RouterName` field and the Prometheus metrics. Independent of the option above.
+traefik_access_log_drop_request_path: false
+
 # Publish ports 80 and 443 on this host address only ("10.0.0.5:80:80"),
 # instead of all addresses. Empty = all addresses. IPv4, or IPv6 in brackets.
 traefik_bind_address: ""

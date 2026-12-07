@@ -1,8 +1,9 @@
 """Tests for the optional Traefik LAN settings.
 
-Four Ansible variables, all default-off (an unset stack renders exactly as before):
+Five Ansible variables, all default-off (an unset stack renders exactly as before):
 
   traefik_access_log_drop_client_ip   bool      access log without client address
+  traefik_access_log_drop_request_path bool     access log without RequestPath (query string)
   traefik_bind_address                string    publish 80/443 on one host IP only
   traefik_entrypoint_allowlist        list CIDR ipAllowList in front of websecure
   traefik_extra_entrypoints           list      additional, separately bound entrypoints
@@ -96,6 +97,7 @@ def test_traefik_default_byte_identical(crowdsec, clacks):
     explicit = dict(
         ctx,
         traefik_access_log_drop_client_ip=False,
+        traefik_access_log_drop_request_path=False,
         traefik_entrypoint_allowlist=[],
         traefik_extra_entrypoints=[],
     )
@@ -129,6 +131,30 @@ def test_access_log_drop_client_ip():
         "ClientUsername": "drop",
     }
     assert al["fields"]["headers"] == {"defaultMode": "drop"}
+
+
+@pytest.mark.parametrize("drop_ip", [True, False])
+@pytest.mark.parametrize("drop_path", [True, False])
+def test_access_log_drop_request_path_combinations(drop_ip, drop_path):
+    text = _traefik(
+        traefik_access_log_drop_client_ip=drop_ip,
+        traefik_access_log_drop_request_path=drop_path,
+    )
+    assert text.count("\n  fields:") == (1 if (drop_ip or drop_path) else 0)
+    al = yaml.safe_load(text)["accessLog"]
+    assert al["filePath"] == "/var/log/traefik/access.log"
+    if not (drop_ip or drop_path):
+        assert "fields" not in al
+        return
+    names = al["fields"]["names"]
+    assert names, "names must not be empty"
+    assert al["fields"]["defaultMode"] == "keep"
+    assert (names.get("RequestPath") == "drop") is drop_path
+    assert ("RequestPath" in names) is drop_path
+    ip = {"ClientHost": "drop", "ClientAddr": "drop", "ClientUsername": "drop"}
+    assert ({k: names[k] for k in ip if k in names} == ip) is drop_ip
+    assert (al["fields"].get("headers") == {"defaultMode": "drop"}) is drop_ip
+    assert set(names) == (set(ip) if drop_ip else set()) | ({"RequestPath"} if drop_path else set())
 
 
 # ---- 3) traefik_bind_address ----
@@ -276,6 +302,7 @@ def test_validate_accepts_defaults_and_full_config(ansible_available, tmp_path):
     full = _validate(
         tmp_path,
         traefik_access_log_drop_client_ip=True,
+        traefik_access_log_drop_request_path=True,
         traefik_bind_address="10.0.0.5",
         traefik_entrypoint_allowlist=["10.0.0.0/8", "fd00::/8", "192.0.2.7"],
         traefik_extra_entrypoints=[LAN, dict(LAN, name="lan-2", container_port=9443, host_port=9443)],
@@ -285,6 +312,7 @@ def test_validate_accepts_defaults_and_full_config(ansible_available, tmp_path):
 
 @pytest.mark.parametrize("var,value,needle", [
     ("traefik_access_log_drop_client_ip", "yes", "traefik_access_log_drop_client_ip"),
+    ("traefik_access_log_drop_request_path", "yes", "traefik_access_log_drop_request_path"),
     ("traefik_bind_address", "not-an-ip", "traefik_bind_address"),
     ("traefik_bind_address", 5, "traefik_bind_address"),
     ("traefik_entrypoint_allowlist", "10.0.0.0/8", "traefik_entrypoint_allowlist"),
@@ -339,6 +367,7 @@ def test_validate_rejects_duplicates(ansible_available, tmp_path):
 def test_defaults_declared_in_role():
     d = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())
     assert d["traefik_access_log_drop_client_ip"] is False
+    assert d["traefik_access_log_drop_request_path"] is False
     assert d["traefik_bind_address"] == ""
     assert d["traefik_entrypoint_allowlist"] == []
     assert d["traefik_extra_entrypoints"] == []
@@ -349,6 +378,7 @@ def test_docs_and_changelog_mention_every_variable():
     log = (REPO_ROOT / "CHANGELOG.md").read_text().split("## [0.12.2]")[0]
     for var in (
         "traefik_access_log_drop_client_ip",
+        "traefik_access_log_drop_request_path",
         "traefik_bind_address",
         "traefik_entrypoint_allowlist",
         "traefik_extra_entrypoints",
