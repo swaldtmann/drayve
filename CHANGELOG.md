@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-08
+
 ### Added
 - `hosts:` block in `stack.yaml` (`auth`, `grafana`, `traefik`, `ldap`, `landing`) overrides the hostname of each built-in service. Default stays `<service>.<stack.domain>` (`landing`: the apex), so existing stacks render unchanged. Schema carries a hostname pattern; `make validate` rejects malformed names and unknown keys, and checks the Authelia portal host against the cookie domain. See `docs/configuration.md` for what a host outside `*.<stack.domain>` needs (DNS, certificate, cookie domain).
 - `traefik_access_log_drop_request_path` (Ansible variable, default `false`): the Traefik access log drops the `RequestPath` field, which carries the query string and thus tokens such as Jellyfin `?api_key=`. Combinable with `traefik_access_log_drop_client_ip`. See `docs/configuration.md`.
