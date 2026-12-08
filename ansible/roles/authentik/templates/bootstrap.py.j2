@@ -604,15 +604,20 @@ def ensure_admin_mfa(api, admin_group):
         "policy_engine_mode": "any",
     }
     if bindings:
-        binding_pk = bindings[0]["pk"]
+        binding = bindings[0]
+        binding_pk = binding["pk"]
         api.patch(f"/flows/bindings/{binding_pk}/", binding_data)
     else:
-        binding_pk = api.post("/flows/bindings/", binding_data)["pk"]
+        binding = api.post("/flows/bindings/", binding_data)
+        binding_pk = binding["pk"]
         log(f"Bound admin MFA stage to {AUTH_FLOW_SLUG} (order {MFA_BINDING_ORDER})")
 
-    resp = api.get(f"/policies/bindings/?target={binding_pk}&policy={policy_pk}&page_size=50")
-    if not any(r.get("target") == binding_pk and r.get("policy") == policy_pk
-               for r in resp.get("results", [])):
+    # /policies/bindings/?target= filters on the PolicyBindingModel uuid, which for a flow stage
+    # binding is policybindingmodel_ptr_id — not its own pk (that one gives HTTP 400 "invalid choice").
+    # Creating (POST target) takes the binding's own pk.
+    pbm_uuid = binding["policybindingmodel_ptr_id"]
+    resp = api.get(f"/policies/bindings/?target={pbm_uuid}&policy={policy_pk}&page_size=50")
+    if not resp.get("results"):
         api.post("/policies/bindings/", {
             "target": binding_pk, "policy": policy_pk,
             "order": 0, "enabled": True, "negate": False, "timeout": 30,

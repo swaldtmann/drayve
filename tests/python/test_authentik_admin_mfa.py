@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import sys
 import types
+import urllib.error
 
 import pytest
 
@@ -43,6 +44,16 @@ class RecordingAPI:
             assert q["slug"] == FLOW_SLUG
             return {"results": [{"pk": "flow-pk", "slug": FLOW_SLUG}]}
         rows = self.objects.get(base, [])
+        if base == "/policies/bindings/" and "target" in q:
+            # Real authentik 2026.8: ``target`` is a choice filter on the PolicyBindingModel
+            # uuid (``policybindingmodel_ptr_id`` of the flow binding); the binding's own pk
+            # is rejected with HTTP 400 "Select a valid choice".
+            if q["target"] not in {r["policybindingmodel_ptr_id"] for r in self.objects.get("/flows/bindings/", [])}:
+                raise urllib.error.HTTPError(path, 400, "Bad Request", {}, None)
+            owner = next(r for r in self.objects["/flows/bindings/"]
+                         if r["policybindingmodel_ptr_id"] == q["target"])
+            rows = [r for r in rows if r["target"] == owner["pk"]]
+            q = {k: v for k, v in q.items() if k != "target"}
         for k, v in q.items():
             if k != "page_size":
                 rows = [r for r in rows if str(r.get(k)) == v]
@@ -52,6 +63,8 @@ class RecordingAPI:
         self.log.append(("POST", path, data))
         self._n += 1
         row = dict(data, pk=f"pk-{self._n}")
+        if path == "/flows/bindings/":
+            row["policybindingmodel_ptr_id"] = f"pbm-{self._n}"
         self.objects.setdefault(path, []).append(row)
         return row
 

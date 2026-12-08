@@ -82,7 +82,7 @@ class Rec:
 
     def post(self, path, data):
         self.posts.append((path, data))
-        return {"pk": "x"}
+        return {"pk": "x", "policybindingmodel_ptr_id": "x"}
 
     def patch(self, path, data):
         self.patches.append((path, data))
