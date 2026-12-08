@@ -387,4 +387,48 @@ def test_outpost_router_covers_hosts_outside_the_domain(render_compose):
     default_rule = next(
         l for l in render_compose(DEFAULTED).splitlines() if "routers.authentik-outpost.rule" in l
     )
-    assert "Host(`" not in default_rule  # defaults: unchanged, regexp only
+    # defaults: only the apex Host() (landing) is on top of the subdomain regexp
+    assert default_rule.count("Host(`") == 1 and f"Host(`{DOMAIN}`)" in default_rule
+
+
+def _outpost_rule_and_priority(out: str) -> tuple[str, str | None]:
+    """Rule as Traefik sees it (compose turns ``$$`` into ``$``) and the priority label."""
+    labels = [l for l in yaml.safe_load(out)["services"]["authentik-server"]["labels"]
+              if "routers.authentik-outpost." in l]
+    rule = next(l for l in labels if ".rule=" in l).split(".rule=", 1)[1]
+    prio = next((l.split("=", 1)[1] for l in labels if ".priority=" in l), None)
+    return rule.replace("$$", "$"), prio
+
+
+def _regexp_of(rule: str) -> str:
+    import re
+    m = re.search(r"HostRegexp\(`([^`]+)`\)", rule)
+    assert m, rule
+    return m.group(1)
+
+
+def test_outpost_router_rule_is_traefik_v3_syntax(render_compose):
+    """v3 takes a Go regex: the v2 `{name:regex}` form matches nothing (Eule F05)."""
+    rule, _ = _outpost_rule_and_priority(render_compose(DEFAULTED))
+    assert "{subdomain:" not in rule
+    rx = _regexp_of(rule)
+    assert rx.startswith("^") and rx.endswith("$")
+    assert "lancre\\.example\\.de" in rx  # dots escaped
+
+
+def test_outpost_router_regexp_matches_only_the_zone(render_compose):
+    import re
+    rule, _ = _outpost_rule_and_priority(render_compose(DEFAULTED))
+    rx = re.compile(_regexp_of(rule))
+    for ok in (f"grafana.{DOMAIN}", f"a-b1.{DOMAIN}"):
+        assert rx.search(ok), ok
+    for bad in (f"evil.{DOMAIN}.attacker.com", "grafana.lancreXexampleXde", f"x.y.{DOMAIN}",
+                f"evil{DOMAIN}", f".{DOMAIN}"):
+        assert not rx.search(bad), bad
+    assert f"Host(`{DOMAIN}`)" in rule  # apex (landing) is covered too
+    assert "PathPrefix(`/outpost.goauthentik.io/`)" in rule
+
+
+def test_outpost_router_outranks_app_routers(render_compose):
+    _, prio = _outpost_rule_and_priority(render_compose(DEFAULTED))
+    assert prio is not None and int(prio) >= 5000

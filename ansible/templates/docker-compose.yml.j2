@@ -236,7 +236,10 @@ services:
       - "traefik.http.routers.authentik.service=authentik"
       - "traefik.http.services.authentik.loadbalancer.server.port=9000"
       # Outpost routes (must be accessible without auth middleware)
-      - "traefik.http.routers.authentik-outpost.rule=(HostRegexp(`{subdomain:[a-z0-9-]+}.{{ drayve_domain }}`){{ _outpost_extra_hosts }}) && PathPrefix(`/outpost.goauthentik.io/`)"
+      # Traefik v3 rule syntax: HostRegexp takes a Go regex (the v2 `{name:regex}` form never matches).
+      # `$$` = literal `$` through compose interpolation; `\\.` = `\.` after YAML unescaping.
+      - "traefik.http.routers.authentik-outpost.rule=(HostRegexp(`^[a-z0-9-]+\\.{{ drayve_domain | regex_escape | replace('\\', '\\\\') }}$$`) || Host(`{{ drayve_domain }}`){{ _outpost_extra_hosts }}) && PathPrefix(`/outpost.goauthentik.io/`)"
+      - "traefik.http.routers.authentik-outpost.priority=5000"
       - "traefik.http.routers.authentik-outpost.entrypoints=websecure"
       - "traefik.http.routers.authentik-outpost.tls=true"
       - "traefik.http.routers.authentik-outpost.tls.certresolver={{ traefik_certresolver }}"

@@ -69,6 +69,7 @@ def _ansible_regex_replace(value: object, pattern: str, replacement: str = "") -
 
 
 def _install_ansible_filters(env: Environment) -> None:
+    env.filters["regex_escape"] = lambda v, **_: re.escape(str(v))
     env.filters["regex_replace"] = _ansible_regex_replace
     env.filters["bool"] = _ansible_bool
     env.filters["to_json"] = lambda v, **_: json.dumps(v)

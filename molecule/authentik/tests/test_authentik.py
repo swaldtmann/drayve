@@ -1,4 +1,5 @@
 """Authentik integration tests — zero-touch auth stack."""
+import pytest
 
 
 # === Authentik containers ===
@@ -185,6 +186,20 @@ def test_grafana_authorize_request_not_invalid(host):
     # login redirect to the flow executor (or the flow page itself)
     status_line = out.split("\n")[0]
     assert ("location:" in out and "/if/flow/" in out) or " 200 " in status_line
+
+
+@pytest.mark.parametrize("name", ["grafana.test.drayve.local", "test.drayve.local"])
+def test_outpost_path_routed_to_outpost(host, name):
+    """Traefik v3 rule must send /outpost.goauthentik.io/ to the outpost (204), also on the apex.
+
+    The v2 `{subdomain:...}` HostRegexp matched nothing, so the path fell through to the
+    app router and its forwardAuth middleware (302 to login).
+    """
+    out = host.run(
+        "curl -sk -o /dev/null -w '%%{http_code}' --max-time 30 "
+        "--resolve %s:443:127.0.0.1 https://%s/outpost.goauthentik.io/ping" % (name, name)
+    ).stdout.strip()
+    assert out == "204"
 
 
 def test_bootstrap_proxy_providers(host):

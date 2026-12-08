@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- authentik: the `authentik-outpost` Traefik router used the Traefik v2 `HostRegexp(\`{subdomain:...}.<domain>\`)` form, which v3 reads as a literal Go regex and never matches, so `/outpost.goauthentik.io/` (sign-out, callback, ping) fell through to the forwardAuth middleware (302 instead of 204). The rule is now v3 syntax (anchored, escaped regex), also covers the apex host (landing), and the router has an explicit `priority=5000`.
+
 ### Added
 - docker role: optional `docker_registry_hosts` (`{registry: mirror-url}`) writes `/etc/docker/certs.d/<registry>/hosts.toml` (containerd hosts format, mirror first, origin as fallback) for registries other than Docker Hub. Empty by default: no change.
 - Molecule base config: `DRAYVE_MOLECULE_GHCR_MIRROR` feeds `docker_registry_hosts` (`ghcr.io`) for every scenario.
