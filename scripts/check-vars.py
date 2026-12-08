@@ -131,6 +131,12 @@ def collect_definitions(root: Path) -> set[str]:
             if isinstance(data, dict):
                 defs.update(k for k in data if isinstance(k, str))
 
+    # Shared vars files (loaded per playbook via vars_files, e.g. ansible/vars/drayve_hosts.yml)
+    for d in (root / "ansible" / "vars").glob("*.yml"):
+        data = load_yaml_safe(d)
+        if isinstance(data, dict):
+            defs.update(k for k in data if isinstance(k, str))
+
     # Group_vars
     for d in (root / "ansible" / "inventory" / "group_vars").glob("**/*.yml"):
         data = load_yaml_safe(d)
