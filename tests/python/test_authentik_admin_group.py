@@ -196,6 +196,7 @@ def test_main_binds_every_application_to_the_admin_group(load, monkeypatch):
     monkeypatch.setattr(b, "ensure_admin_group", lambda a, name, **k: "grp")
     bound = []
     monkeypatch.setattr(b, "ensure_group_binding", lambda a, app, grp: bound.append((app, grp)))
+    monkeypatch.setattr(b, "ensure_admin_mfa", lambda *a, **k: None)  # see test_authentik_admin_mfa.py
     b.main()
     assert sorted(bound) == [("app-grafana", "grp"), ("app-landing", "grp"),
                              ("app-traefik-dashboard", "grp"), ("app-whoami", "grp")]
@@ -211,6 +212,7 @@ def test_main_binds_before_ldap_sync_is_awaited_only_after_source_exists(load, m
     monkeypatch.setattr(b, "ensure_ldap_source", lambda a, pw: order.append("ldap") or "drayve-ldap")
     monkeypatch.setattr(b, "ensure_admin_group", lambda a, name, **k: order.append("group") or "grp")
     monkeypatch.setattr(b, "ensure_group_binding", lambda *a: None)
+    monkeypatch.setattr(b, "ensure_admin_mfa", lambda *a, **k: None)  # see test_authentik_admin_mfa.py
     b.main()
     assert order == ["ldap", "group"]
 

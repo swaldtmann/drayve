@@ -166,6 +166,30 @@ def test_bootstrap_grafana_oidc_provider(host):
     assert '"client_id":"grafana"' in cmd.stdout.replace(" ", "")
 
 
+def test_bootstrap_admin_mfa_enrollment_stage(host):
+    """Admins without a device must set up TOTP: own validate stage with not_configured_action=configure."""
+    ip = host.run(
+        "docker inspect -f '{{.NetworkSettings.Networks.drayve_default.IPAddress}}' "
+        "authentik-server"
+    ).stdout.strip()
+    token = host.run(
+        "docker exec authentik-server python -c \""
+        "import os, django; "
+        "os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'authentik.root.settings'); "
+        "django.setup(); "
+        "from authentik.core.models import Token; "
+        "print(Token.objects.get(identifier='drayve-bootstrap').key)\""
+    ).stdout.strip()
+    cmd = host.run(
+        "curl -sf -H 'Authorization: Bearer %s' "
+        "'http://%s:9000/api/v3/stages/authenticator/validate/?name=drayve-admin-mfa-enroll'"
+        % (token, ip)
+    )
+    assert cmd.rc == 0
+    out = cmd.stdout.replace(" ", "")
+    assert '"not_configured_action":"configure"' in out
+
+
 def test_grafana_authorize_request_not_invalid(host):
     """Authorize request against the Grafana provider must reach login, not invalid_request.
 

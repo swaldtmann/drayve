@@ -52,6 +52,14 @@ FLOW_INVALIDATION = "default-provider-invalidation-flow"
 # Seconds to wait for the implicit-consent flow before falling back to explicit.
 IMPLICIT_GRACE = 60
 
+# Admin MFA (own objects — the default flow/stages are blueprint-managed and reset on updates)
+AUTH_FLOW_SLUG = "default-authentication-flow"
+MFA_TOTP_STAGE = "drayve-admin-mfa-totp-setup"
+MFA_VALIDATE_STAGE = "drayve-admin-mfa-enroll"
+MFA_POLICY = "drayve-admin-without-mfa-device"
+# After the default MFA stage (order 30), before the login stage (order 100)
+MFA_BINDING_ORDER = 35
+
 
 def log(msg):
     print(f"[bootstrap] {msg}", file=sys.stderr)
@@ -546,6 +554,71 @@ def ensure_ldap_source(api, bind_password):
     return slug
 
 
+def _ensure_named(api, list_path, name, data):
+    """Create or update (by exact name) an object under list_path; returns its PK."""
+    resp = api.get(f"{list_path}?name={urllib.parse.quote(name)}&page_size=50")
+    for r in resp.get("results", []):
+        if r.get("name") == name:
+            api.patch(f"{list_path}{r['pk']}/", data)
+            return r["pk"]
+    pk = api.post(list_path, dict(data, name=name))["pk"]
+    log(f"Created {list_path} '{name}' (pk={pk})")
+    return pk
+
+
+def ensure_admin_mfa(api, admin_group):
+    """Admins (superuser or admin group) without an MFA device must set up TOTP at login.
+
+    Adds an own authenticator-validate stage (not_configured_action=configure, TOTP setup as
+    configuration stage) to the default authentication flow, bound by a policy that only matches
+    admins WITHOUT a device. Everyone else is untouched: the default MFA stage (skip) still applies,
+    and admins who already have a device are asked there once — not a second time here.
+    """
+    flow_pk = get_flow(api, AUTH_FLOW_SLUG)
+    if not flow_pk:
+        raise RuntimeError(f"Authentik flow {AUTH_FLOW_SLUG} missing — cannot enforce admin MFA")
+
+    totp_pk = _ensure_named(api, "/stages/authenticator/totp/", MFA_TOTP_STAGE, {"digits": 6})
+    validate_pk = _ensure_named(api, "/stages/authenticator/validate/", MFA_VALIDATE_STAGE, {
+        "not_configured_action": "configure",
+        "device_classes": ["totp", "webauthn"],
+        "configuration_stages": [totp_pk],
+    })
+    expression = (
+        "from authentik.stages.authenticator import user_has_device\n"
+        "user = request.user\n"
+        f"is_admin = user.is_superuser or ak_is_group_member(user, name={json.dumps(admin_group)})\n"
+        "return bool(is_admin and not user_has_device(user))\n"
+    )
+    policy_pk = _ensure_named(api, "/policies/expression/", MFA_POLICY, {"expression": expression})
+
+    resp = api.get(f"/flows/bindings/?target={flow_pk}&stage={validate_pk}&page_size=50")
+    bindings = [b for b in resp.get("results", [])
+                if b.get("target") == flow_pk and b.get("stage") == validate_pk]
+    binding_data = {
+        "target": flow_pk,
+        "stage": validate_pk,
+        "order": MFA_BINDING_ORDER,
+        "evaluate_on_plan": False,
+        "re_evaluate_policies": True,
+        "policy_engine_mode": "any",
+    }
+    if bindings:
+        binding_pk = bindings[0]["pk"]
+        api.patch(f"/flows/bindings/{binding_pk}/", binding_data)
+    else:
+        binding_pk = api.post("/flows/bindings/", binding_data)["pk"]
+        log(f"Bound admin MFA stage to {AUTH_FLOW_SLUG} (order {MFA_BINDING_ORDER})")
+
+    resp = api.get(f"/policies/bindings/?target={binding_pk}&policy={policy_pk}&page_size=50")
+    if not any(r.get("target") == binding_pk and r.get("policy") == policy_pk
+               for r in resp.get("results", [])):
+        api.post("/policies/bindings/", {
+            "target": binding_pk, "policy": policy_pk,
+            "order": 0, "enabled": True, "negate": False, "timeout": 30,
+        })
+
+
 def main():
     if not ADMIN_GROUP:
         raise RuntimeError(
@@ -612,6 +685,9 @@ def main():
     group_pk = ensure_admin_group(api, ADMIN_GROUP)
     for app_pk in app_pks:
         ensure_group_binding(api, app_pk, group_pk)
+
+    # 9. Admins must have a second factor (TOTP setup is forced at login if no device yet)
+    ensure_admin_mfa(api, ADMIN_GROUP)
 
     log("Bootstrap complete.")
 

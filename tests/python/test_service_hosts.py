@@ -313,6 +313,7 @@ def test_bootstrap_grafana_redirect_uses_hosts_grafana(ansible_jinja_env, tmp_pa
     monkeypatch.setattr(b, "get_oauth2_scope_mappings", lambda a: ["s"])
     monkeypatch.setattr(b, "ensure_admin_group", lambda *a, **k: "grp")
     monkeypatch.setattr(b, "ensure_group_binding", lambda *a, **k: None)
+    monkeypatch.setattr(b, "ensure_admin_mfa", lambda *a, **k: None)  # see test_authentik_admin_mfa.py
     b.main()
     assert seen["redirect"] == f"https://{hosts['grafana']}/login/generic_oauth"
     assert seen["traefik-dashboard"] == f"https://{hosts['traefik']}"
