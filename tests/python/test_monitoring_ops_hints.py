@@ -121,7 +121,9 @@ def _grafana_labels(**overrides) -> list[str]:
     }
     ctx.update(overrides)
     out = _env().from_string(text[start:end]).render(**ctx)
-    return [ln.strip() for ln in out.splitlines() if "traefik." in ln]
+    # grafana-metrics (always-on /metrics blocker) has its own test file.
+    return [ln.strip() for ln in out.splitlines()
+            if "traefik." in ln and "grafana-metrics" not in ln]
 
 
 def test_health_allowlist_unset_renders_no_extra_router():

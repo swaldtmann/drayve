@@ -435,6 +435,16 @@ services:
       - "traefik.http.routers.grafana.middlewares=auth@file"
 {% endif %}
       - "traefik.http.services.grafana.loadbalancer.server.port=3000"
+      # Grafana serves /metrics unauthenticated; block it at the edge in every auth mode
+      # (authentik mode has no forward-auth in front). Only loopback is allowed -> 403 for all others.
+      - "traefik.http.routers.grafana-metrics.rule=Host(`{{ drayve_hosts.grafana }}`) && PathPrefix(`/metrics`)"
+      - "traefik.http.routers.grafana-metrics.entrypoints=websecure"
+      - "traefik.http.routers.grafana-metrics.tls=true"
+      - "traefik.http.routers.grafana-metrics.tls.certresolver={{ traefik_certresolver }}"
+      - "traefik.http.routers.grafana-metrics.priority=1000"
+      - "traefik.http.routers.grafana-metrics.middlewares=grafana-metrics-block"
+      - "traefik.http.routers.grafana-metrics.service=grafana"
+      - "traefik.http.middlewares.grafana-metrics-block.ipallowlist.sourcerange=127.0.0.1/32"
 {% if grafana_health_allowlist | default([]) | length > 0 %}
       # Optional: /api/health (exact path) reachable without auth@file from the listed sources only.
       - "traefik.http.routers.grafana-health.rule=Host(`{{ drayve_hosts.grafana }}`) && Path(`/api/health`)"

@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - deploy role: `Docker compose pull` retries 3 times (20 s apart) on failure.
 - Release-gate workflows use the persistent CI-host pull-through caches (`10.250.0.1:5000` Docker Hub, `:5001` ghcr.io) instead of the in-VM cache.
 
+### Security
+- Grafana `/metrics` is no longer reachable from outside through Traefik. With `auth_provider: authentik` the Grafana router has no forward-auth middleware, so the unauthenticated Prometheus endpoint was public. A dedicated `grafana-metrics` router (`PathPrefix(`/metrics`)`, priority 1000) now answers 403 to every client except loopback, in all auth modes. `/api/health` is unchanged.
+
 ## [0.13.0] - 2026-12-08
 
 ### Added
