@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 - Grafana `/metrics` is no longer reachable from outside through Traefik. With `auth_provider: authentik` the Grafana router has no forward-auth middleware, so the unauthenticated Prometheus endpoint was public. A dedicated `grafana-metrics` router (`PathPrefix(`/metrics`)`, priority 1000) now answers 403 to every client except loopback, in all auth modes. `/api/health` is unchanged.
+- Grafana with `auth_provider: authentik` no longer sets `GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP=true` (Grafana default: false). Authentik e-mail addresses are unverified and user-editable, so the flag allowed taking over an existing Grafana account by setting a foreign e-mail. Logins are matched by the OAuth identity; an existing local Grafana user that was never linked via OIDC is no longer linked by e-mail. The Authelia block is unchanged.
 
 ## [0.13.0] - 2026-12-08
 
