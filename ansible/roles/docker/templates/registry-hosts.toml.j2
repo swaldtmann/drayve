@@ -1,0 +1,6 @@
+# Managed by drayve (docker role, docker_registry_hosts). containerd hosts format:
+# the mirror is tried first, the origin server is the fallback.
+server = "https://{{ item.key }}"
+
+[host."{{ item.value }}"]
+  capabilities = ["pull", "resolve"]

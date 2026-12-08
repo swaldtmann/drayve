@@ -29,3 +29,7 @@ provisioner:
         # DRAYVE_MOLECULE_REGISTRY_MIRROR=http://10.99.0.1:5000 (the cache runs in
         # the runner VM on the inner Incus bridge). Space-separated for several.
         docker_registry_mirrors: "{{ (lookup('ansible.builtin.env', 'DRAYVE_MOLECULE_REGISTRY_MIRROR') | default('', true)).split() }}"
+        # Same for registries other than Docker Hub (ghcr.io): a containerd hosts.toml
+        # (docker role, docker_registry_hosts) sends ghcr.io pulls to this cache first and
+        # falls back to ghcr.io. DRAYVE_MOLECULE_GHCR_MIRROR=http://10.250.0.1:5001 in CI.
+        docker_registry_hosts: "{{ {'ghcr.io': (lookup('ansible.builtin.env', 'DRAYVE_MOLECULE_GHCR_MIRROR') | default('', true))} if (lookup('ansible.builtin.env', 'DRAYVE_MOLECULE_GHCR_MIRROR') | default('', true)) else {} }}"

@@ -51,7 +51,8 @@ Tunables (all optional):
 | `DRAYVE_MOLECULE_INCUS_CPUS` | `2` | `limits.cpu` |
 | `DRAYVE_MOLECULE_INCUS_MEMORY` | `4GiB` | `limits.memory` |
 | `DRAYVE_MOLECULE_INCUS_DISK` | `20GiB` | root disk size |
-| `DRAYVE_MOLECULE_REGISTRY_MIRROR` | empty (no mirror) | Docker Hub pull-through cache for the test VMs (`docker_registry_mirrors`, space-separated for several). The CI workflows set `http://10.99.0.1:5000`, the cache on the runner VM's inner bridge. Applies to every scenario via `.config/molecule/config.yml`. `scripts/list-ci-images.py` lists the images to warm it with |
+| `DRAYVE_MOLECULE_REGISTRY_MIRROR` | empty (no mirror) | Docker Hub pull-through cache for the test VMs (`docker_registry_mirrors`, space-separated for several). The CI workflows set `http://10.250.0.1:5000`, the persistent cache on the CI host (reached through the runner VM's NAT). Applies to every scenario via `.config/molecule/config.yml`. `scripts/list-ci-images.py` lists the images to warm it with |
+| `DRAYVE_MOLECULE_GHCR_MIRROR` | empty (no mirror) | `ghcr.io` pull-through cache for the test VMs. Feeds `docker_registry_hosts` (`{"ghcr.io": <url>}`), which the docker role turns into `/etc/docker/certs.d/ghcr.io/hosts.toml` (containerd hosts format: mirror first, `ghcr.io` as fallback). Needs the containerd image store (default for fresh Docker Engine 29 installs). The CI workflows set `http://10.250.0.1:5001` |
 | `RESOURCE_NAMESPACE` | hash of the scenario directory | label used by `destroy` to find leftovers (same variable the Hetzner driver reads) |
 
 A platform entry may override `cpus`, `memory` and `disk` (`basic` and `light`

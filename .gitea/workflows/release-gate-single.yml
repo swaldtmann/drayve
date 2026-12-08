@@ -53,9 +53,12 @@ jobs:
       # `common` and `docker`. Default is the base image; `basic` switches to the
       # stock image in the run step (real installation stays covered).
       DRAYVE_MOLECULE_INCUS_IMAGE: u24c-base
-      # Docker Hub pull-through cache in the runner VM (inner Incus bridge address);
-      # the test VMs pull through it. Empty/unset outside CI = no mirror.
-      DRAYVE_MOLECULE_REGISTRY_MIRROR: http://10.99.0.1:5000
+      # Persistent pull-through caches on the buckbeak host (bridge incusci0, drayve-buckbeak
+      # deploy/buckbeak/ci-pull-cache): Docker Hub on :5000, ghcr.io on :5001. The test VMs
+      # reach them through the runner VM's NAT. Empty/unset outside CI = no mirror.
+      DRAYVE_MOLECULE_REGISTRY_MIRROR: http://10.250.0.1:5000
+      # ghcr.io: containerd hosts.toml written by the docker role (docker_registry_hosts).
+      DRAYVE_MOLECULE_GHCR_MIRROR: http://10.250.0.1:5001
 
     steps:
       - name: Checkout

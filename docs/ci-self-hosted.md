@@ -91,15 +91,17 @@ after the reset and the forge offers no log API.
 Test VMs pull their Docker images on every run, and a fresh VM per run means no layer cache. Two things
 make that bearable:
 
-- **Docker Hub pull-through cache** inside the runner VM: the official `registry` image in proxy mode
-  against Docker Hub, listening only on the inner bridge address (not on the VM's outer interface).
-  Test VMs reach it as a Docker registry mirror; the workflows pass its address to Molecule through
-  the environment variable `DRAYVE_MOLECULE_REGISTRY_MIRROR`. It is filled once, right before the
-  snapshot is taken, so the cache is part of `clean` and every job starts with it warm. Cache entries
-  do not expire (`ttl: 0s`, otherwise a frozen cache would be empty after a week). Misses are passed
-  through and are lost at the next reset. The mirror only covers Docker Hub; other registries (for
-  example `ghcr.io`) are pulled directly. Outside CI, with the variable unset, no mirror is used.
-  Measured on one scenario: about 1055 s without the cache, about 329 s with it (one run each).
+- **Persistent pull-through caches on the CI host** (not in the throw-away runner VM): two
+  official `registry` containers in proxy mode, one against Docker Hub (`:5000`), one against
+  `ghcr.io` (`:5001`), bound only to the host address of the CI bridge (`10.250.0.1`) and
+  reachable only from the runner VM (host firewall). Test VMs reach them through the runner
+  VM's NAT. The cache survives runner resets and fills itself on first use; entries do not
+  expire (`ttl: 0s`). Docker Hub is a Docker registry mirror (`DRAYVE_MOLECULE_REGISTRY_MIRROR`);
+  dockerd has no mirror setting for other registries, so `ghcr.io` goes through a containerd
+  `hosts.toml` that the docker role writes when `docker_registry_hosts` is set
+  (`DRAYVE_MOLECULE_GHCR_MIRROR`; mirror first, `ghcr.io` as fallback). That needs the containerd
+  image store (default for fresh Docker Engine 29 installs). Outside CI, with the variables
+  unset, nothing is mirrored. Host-side setup: repository `drayve-buckbeak`, `deploy/buckbeak/ci-pull-cache/`.
 - **Pre-loaded images** in the snapshot: the Ubuntu 24.04 cloud image is stored in the inner Incus
   under the alias `u24c` (`DRAYVE_MOLECULE_INCUS_IMAGE=u24c`), and images in which a job itself runs
   are pulled into the VM's Docker image store before the snapshot. Freshness equals snapshot age;

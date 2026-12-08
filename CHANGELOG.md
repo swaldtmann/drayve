@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- docker role: optional `docker_registry_hosts` (`{registry: mirror-url}`) writes `/etc/docker/certs.d/<registry>/hosts.toml` (containerd hosts format, mirror first, origin as fallback) for registries other than Docker Hub. Empty by default: no change.
+- Molecule base config: `DRAYVE_MOLECULE_GHCR_MIRROR` feeds `docker_registry_hosts` (`ghcr.io`) for every scenario.
+- `release-gate-matrix.yml`: `workflow_dispatch` with input `groups` (`all`/`g1`/`g2`) to re-run a single matrix group; tag-push still runs both.
+
+### Changed
+- deploy role: `Docker compose pull` retries 3 times (20 s apart) on failure.
+- Release-gate workflows use the persistent CI-host pull-through caches (`10.250.0.1:5000` Docker Hub, `:5001` ghcr.io) instead of the in-VM cache.
+
 ## [0.13.0] - 2026-12-08
 
 ### Added

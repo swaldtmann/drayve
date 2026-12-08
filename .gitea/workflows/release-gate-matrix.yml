@@ -12,16 +12,37 @@ name: Release Gate — Matrix (tag-push)
 # converges, ~15 min) joins g2 too: the Authentik groups are the longer ones.
 #
 # For single-scenario manual runs use release-gate-single.yml (workflow_dispatch).
+#
+# Re-running one group: the Forgejo API has no rerun endpoint, so this workflow can
+# also be dispatched on the tag ref with the input `groups` (all | g1 | g2):
+#   POST /api/v1/repos/{owner}/{repo}/actions/workflows/release-gate-matrix.yml/dispatches
+#   {"ref": "<tag>", "inputs": {"groups": "g2"}}
+# On Forgejo the `matrix` context is undefined in a job-level `if` and a dynamic
+# matrix via a setup job is broken, so the matrix stays static and every step is
+# gated by GATE_RUN (a job `env` value may use `matrix`). A deselected group still
+# occupies one runner cycle, but all its steps are skipped.
 
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      groups:
+        description: "Matrix group to run"
+        type: choice
+        options:
+          - all
+          - g1
+          - g2
+        default: all
 
 jobs:
   molecule:
     runs-on: self-hosted
     env:
+      # true on tag-push, for groups=all (or empty), and for the group named in the input
+      GATE_RUN: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.groups == '' || github.event.inputs.groups == 'all' || github.event.inputs.groups == matrix.name }}
       WORKDIR: /tmp/ci-drayve-${{ github.run_id }}-${{ matrix.name }}
       # Images pre-loaded in the runner VM's inner Incus cache; the VM is reset
       # after every job. u24c = images:ubuntu/24.04/cloud (stock), u24c-base = the
@@ -30,9 +51,13 @@ jobs:
       # Default for all scenarios is the base image; `basic` runs on the stock image
       # (see the run step) so the real installation stays covered.
       DRAYVE_MOLECULE_INCUS_IMAGE: u24c-base
-      # Docker Hub pull-through cache in the runner VM (inner Incus bridge address);
-      # the test VMs pull through it. Empty/unset outside CI = no mirror.
-      DRAYVE_MOLECULE_REGISTRY_MIRROR: http://10.99.0.1:5000
+      # Persistent pull-through caches on the buckbeak host (bridge incusci0, drayve-buckbeak
+      # deploy/buckbeak/ci-pull-cache): Docker Hub on :5000, ghcr.io on :5001. The test VMs
+      # reach them through the runner VM's NAT. Empty/unset outside CI = no mirror.
+      DRAYVE_MOLECULE_REGISTRY_MIRROR: http://10.250.0.1:5000
+      # ghcr.io has no dockerd mirror setting; the docker role writes a containerd hosts.toml
+      # (docker_registry_hosts) that sends ghcr.io pulls here first, origin as fallback.
+      DRAYVE_MOLECULE_GHCR_MIRROR: http://10.250.0.1:5001
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -46,6 +71,7 @@ jobs:
 
     steps:
       - name: Checkout
+        if: env.GATE_RUN == 'true'
         env:
           CI_TOKEN: ${{ github.token }}
         run: |
@@ -53,6 +79,7 @@ jobs:
           git -c http.extraheader="Authorization: token ${CI_TOKEN}" clone --depth 1 -b ${GITHUB_REF_NAME} ${{ github.server_url }}/${{ github.repository }}.git "$WORKDIR"
 
       - name: Fetch the baseline tag of the upgrade scenario
+        if: env.GATE_RUN == 'true'
         # The checkout is shallow and has no tags. `upgrade` converges the release
         # before this tag first, so resolve it (scripts/upgrade-from-tag.sh) and fetch
         # that one tag. Only needed in the group that runs `upgrade`.
@@ -69,12 +96,14 @@ jobs:
           echo "upgrade baseline: ${tag}"
 
       - name: Install dependencies
+        if: env.GATE_RUN == 'true'
         run: |
           cd "$WORKDIR"
           python3 -m pip install -q --break-system-packages -r requirements.txt
           ansible-galaxy collection install -r ansible/requirements.yml
 
       - name: Run full molecule test_sequence per scenario
+        if: env.GATE_RUN == 'true'
         # Full test_sequence (create+converge+idempotence+verify+destroy). A red
         # scenario does not stop the rest; the step fails at the end if any failed.
         # No safety-destroy step: the inner Incus VMs die with the runner VM,

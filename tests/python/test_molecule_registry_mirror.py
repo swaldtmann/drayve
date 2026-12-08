@@ -30,7 +30,9 @@ BASE_CONFIG = REPO_ROOT / ".config" / "molecule" / "config.yml"
 WORKFLOWS = REPO_ROOT / ".gitea" / "workflows"
 TEMPLATE_DIR = REPO_ROOT / "ansible" / "roles" / "docker" / "templates"
 ENV_VAR = "DRAYVE_MOLECULE_REGISTRY_MIRROR"
-CI_MIRROR = "http://10.99.0.1:5000"
+CI_MIRROR = "http://10.250.0.1:5000"
+GHCR_ENV_VAR = "DRAYVE_MOLECULE_GHCR_MIRROR"
+CI_GHCR_MIRROR = "http://10.250.0.1:5001"
 
 
 def _base_expression() -> str:
@@ -110,4 +112,5 @@ def test_every_molecule_job_sets_the_ci_mirror():
                 continue
             seen += 1
             assert job.get("env", {}).get(ENV_VAR) == CI_MIRROR, f"{path.name}:{name}"
+            assert job.get("env", {}).get(GHCR_ENV_VAR) == CI_GHCR_MIRROR, f"{path.name}:{name}"
     assert seen >= 2  # release-gate-matrix + release-gate-single

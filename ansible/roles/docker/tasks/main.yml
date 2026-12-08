@@ -68,6 +68,23 @@
   register: docker_daemon_config
   tags: [docker]
 
+# Per-registry pull-through (hosts.toml) is read at every pull, no daemon restart needed.
+- name: Create registry hosts directories
+  ansible.builtin.file:
+    path: "/etc/docker/certs.d/{{ item.key }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ docker_registry_hosts | dict2items }}"
+  tags: [docker]
+
+- name: Configure per-registry pull-through hosts
+  ansible.builtin.template:
+    src: registry-hosts.toml.j2
+    dest: "/etc/docker/certs.d/{{ item.key }}/hosts.toml"
+    mode: "0644"
+  loop: "{{ docker_registry_hosts | dict2items }}"
+  tags: [docker]
+
 - name: Restart Docker if daemon config changed
   ansible.builtin.service:
     name: docker
