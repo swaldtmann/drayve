@@ -490,6 +490,11 @@
     'Pull complete' in compose_pull.stdout + compose_pull.stderr or
     'Downloaded' in compose_pull.stdout + compose_pull.stderr
   register: compose_pull
+  # Transient registry/network errors (e.g. "timeout awaiting response headers")
+  # must not fail a deploy; the pull is idempotent.
+  until: compose_pull.rc == 0
+  retries: 3
+  delay: 20
   tags: [deploy]
 
 # === Pre-deploy: lldap first, so the Authelia bind user exists before Authelia starts ===
