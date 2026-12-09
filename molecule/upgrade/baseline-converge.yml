@@ -16,6 +16,22 @@
     upgrade_baseline_tag: unknown
     upgrade_baseline_commit: unknown
   pre_tasks:
+    # Since v0.13.0 the production playbooks and every converge.yml load the shared
+    # ansible/vars/*.yml (drayve_hosts) with vars_files; the roles of the baseline
+    # read drayve_hosts. This playbook has no vars_files of its own: it loads the
+    # files of the baseline tree. Baselines before v0.13.0 have no ansible/vars/ and
+    # need nothing (tests/python/test_upgrade_baseline_vars.py).
+    - name: Look for the shared vars files of the baseline tree
+      ansible.builtin.stat:
+        path: "{{ ops_repo_root }}/ansible/vars"
+      register: _baseline_vars_dir
+
+    - name: Load the shared vars files of the baseline tree
+      ansible.builtin.include_vars:
+        dir: "{{ ops_repo_root }}/ansible/vars"
+        extensions: [yml]
+      when: _baseline_vars_dir.stat.isdir | default(false)
+
     # Baselines before v0.11.3 only wait DPkg::Lock::Timeout=60 for the dpkg lock; on
     # a fresh VM unattended-upgrades holds it for minutes (release gate #176). The VM
     # is thrown away afterwards, so stop apt-daily and wait for the lock to be free.
