@@ -21,16 +21,13 @@
     # read drayve_hosts. This playbook has no vars_files of its own: it loads the
     # files of the baseline tree. Baselines before v0.13.0 have no ansible/vars/ and
     # need nothing (tests/python/test_upgrade_baseline_vars.py).
-    - name: Look for the shared vars files of the baseline tree
-      ansible.builtin.stat:
-        path: "{{ ops_repo_root }}/ansible/vars"
-      register: _baseline_vars_dir
-
     - name: Load the shared vars files of the baseline tree
       ansible.builtin.include_vars:
         dir: "{{ ops_repo_root }}/ansible/vars"
         extensions: [yml]
-      when: _baseline_vars_dir.stat.isdir | default(false)
+      # `is directory` is a Jinja test and runs on the controller, where the baseline
+      # tree is; a stat task would run on the test VM (hosts: all) and never find it.
+      when: (ops_repo_root ~ '/ansible/vars') is directory
 
     # Baselines before v0.11.3 only wait DPkg::Lock::Timeout=60 for the dpkg lock; on
     # a fresh VM unattended-upgrades holds it for minutes (release gate #176). The VM

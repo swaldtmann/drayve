@@ -62,6 +62,22 @@ def _run(tmp_path: Path, with_vars: bool) -> subprocess.CompletedProcess:
     )
 
 
+def test_directory_check_runs_on_the_controller():
+    """The play runs on the test VM (hosts: all), the baseline tree only exists on the controller.
+
+    A plain ``stat`` would look on the VM, find nothing and skip the load (same
+    error as run 202). The check must be a Jinja test (controller-side) or a stat
+    delegated to localhost.
+    """
+    tasks = _vars_tasks()
+    for t in tasks:
+        if "ansible.builtin.stat" in t:
+            assert t.get("delegate_to") == "localhost", "stat without delegate_to: localhost runs on the VM"
+    load = tasks[-1]
+    delegated_stat = any("ansible.builtin.stat" in t for t in tasks)
+    assert delegated_stat or "is directory" in str(load.get("when")), "no controller-side directory check"
+
+
 @pytest.fixture(autouse=True)
 def _need_ansible():
     if shutil.which("ansible-playbook") is None:
