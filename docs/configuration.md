@@ -234,7 +234,7 @@ What drayve renders:
   outpost version must match the server).
 - Traefik middleware `auth@file`: forwardAuth against `http://authentik-outpost:9000/outpost.goauthentik.io/auth/traefik`
   with `trustForwardHeader`; passes `X-authentik-username`, `X-authentik-groups`, `X-authentik-email`
-  and `X-authentik-uid` to the protected service. Client-sent `X-authentik-*` headers are stripped first.
+  and `X-authentik-uid` to the protected service. Client-sent `X-authentik-*` headers are stripped first, in the hyphen and the underscore form (`X_authentik_username`; WSGI/CGI backends read both alike).
 - Router `authentik-outpost` (priority 5000): `PathPrefix(/outpost.goauthentik.io/)` on every protected
   host of the site (sub-hosts of `stack.domain`, the apex, and `hosts.traefik` / `hosts.landing` when
   they sit elsewhere) goes to the outpost. This is the callback of the single-application mode.
@@ -264,7 +264,7 @@ Notes:
 - Log out on `https://<protected host>/outpost.goauthentik.io/sign_out`.
 - `make validate`, `deploy-check-fast` and `deploy.yml` abort when `authentik_url` is missing, is not
   an `https://` origin (no path, query or fragment), or when the removed keys `forward_auth_url` /
-  `cookie_domain` are set. They do not check that `authentik_outpost_token` is set.
+  `cookie_domain` are set. They do not check that `authentik_outpost_token` is set: the secrets role of the deploy aborts early when it is missing or empty.
 
 #### Probing the login page (Blackbox exporter)
 

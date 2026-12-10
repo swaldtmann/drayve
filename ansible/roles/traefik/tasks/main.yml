@@ -102,21 +102,35 @@
               middlewares:
                 - auth-strip-authentik-headers
                 - auth-forward
+          # Hyphen and underscore forms: Go keeps `X_authentik_username` as a header of
+          # its own (not X-authentik-username), but WSGI/CGI backends read both alike.
           auth-strip-authentik-headers:
             headers:
               customRequestHeaders:
                 X-authentik-username: ""
+                X_authentik_username: ""
                 X-authentik-groups: ""
+                X_authentik_groups: ""
                 X-authentik-entitlements: ""
+                X_authentik_entitlements: ""
                 X-authentik-email: ""
+                X_authentik_email: ""
                 X-authentik-name: ""
+                X_authentik_name: ""
                 X-authentik-uid: ""
+                X_authentik_uid: ""
                 X-authentik-jwt: ""
+                X_authentik_jwt: ""
                 X-authentik-meta-jwks: ""
+                X_authentik_meta_jwks: ""
                 X-authentik-meta-outpost: ""
+                X_authentik_meta_outpost: ""
                 X-authentik-meta-provider: ""
+                X_authentik_meta_provider: ""
                 X-authentik-meta-app: ""
+                X_authentik_meta_app: ""
                 X-authentik-meta-version: ""
+                X_authentik_meta_version: ""
           auth-forward:
             forwardAuth:
               address: http://authentik-server:9000/outpost.goauthentik.io/auth/traefik
@@ -157,21 +171,35 @@
               middlewares:
                 - auth-strip-authentik-headers
                 - auth-forward
+          # Hyphen and underscore forms: Go keeps `X_authentik_username` as a header of
+          # its own (not X-authentik-username), but WSGI/CGI backends read both alike.
           auth-strip-authentik-headers:
             headers:
               customRequestHeaders:
                 X-authentik-username: ""
+                X_authentik_username: ""
                 X-authentik-groups: ""
+                X_authentik_groups: ""
                 X-authentik-entitlements: ""
+                X_authentik_entitlements: ""
                 X-authentik-email: ""
+                X_authentik_email: ""
                 X-authentik-name: ""
+                X_authentik_name: ""
                 X-authentik-uid: ""
+                X_authentik_uid: ""
                 X-authentik-jwt: ""
+                X_authentik_jwt: ""
                 X-authentik-meta-jwks: ""
+                X_authentik_meta_jwks: ""
                 X-authentik-meta-outpost: ""
+                X_authentik_meta_outpost: ""
                 X-authentik-meta-provider: ""
+                X_authentik_meta_provider: ""
                 X-authentik-meta-app: ""
+                X_authentik_meta_app: ""
                 X-authentik-meta-version: ""
+                X_authentik_meta_version: ""
           auth-forward:
             forwardAuth:
               address: http://authentik-outpost:9000/outpost.goauthentik.io/auth/traefik

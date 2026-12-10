@@ -157,7 +157,8 @@ def _assert_strip_chain(mws: dict) -> dict:
     """`auth` is a chain: strip client X-authentik-* first, then forwardAuth. Returns forwardAuth."""
     assert mws["auth"]["chain"]["middlewares"] == ["auth-strip-authentik-headers", "auth-forward"]
     strip = mws["auth-strip-authentik-headers"]["headers"]["customRequestHeaders"]
-    assert strip == {name: "" for name in STRIP_HEADERS}
+    # Hyphen form and underscore form (WSGI/CGI backends treat `-` and `_` alike).
+    assert strip == {name: "" for name in STRIP_HEADERS + [n.replace("-", "_") for n in STRIP_HEADERS]}
     return mws["auth-forward"]["forwardAuth"]
 
 
