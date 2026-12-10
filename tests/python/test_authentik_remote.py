@@ -126,23 +126,54 @@ def test_schema_remote_has_cookie_domain():
 # ---- traefik middleware --------------------------------------------------------
 
 
+# Every X-authentik-* name Authentik documents (header_authentication page: username, groups,
+# entitlements, email, name, uid, meta-*) plus jwt and meta-jwks (set by the outpost, already
+# in the local middleware's authResponseHeaders).
+STRIP_HEADERS = [
+    "X-authentik-username",
+    "X-authentik-groups",
+    "X-authentik-entitlements",
+    "X-authentik-email",
+    "X-authentik-name",
+    "X-authentik-uid",
+    "X-authentik-jwt",
+    "X-authentik-meta-jwks",
+    "X-authentik-meta-outpost",
+    "X-authentik-meta-provider",
+    "X-authentik-meta-app",
+    "X-authentik-meta-version",
+]
+
+
+def _assert_strip_chain(mws: dict) -> dict:
+    """`auth` is a chain: strip client X-authentik-* first, then forwardAuth. Returns forwardAuth."""
+    assert mws["auth"]["chain"]["middlewares"] == ["auth-strip-authentik-headers", "auth-forward"]
+    strip = mws["auth-strip-authentik-headers"]["headers"]["customRequestHeaders"]
+    assert strip == {name: "" for name in STRIP_HEADERS}
+    return mws["auth-forward"]["forwardAuth"]
+
+
 def test_middleware_forward_auth_against_central_authentik(ansible_jinja_env):
     rendered = _auth_middleware_tasks("authentik_remote", ansible_jinja_env, auth=AUTH)
     assert len(rendered) == 1, f"{len(rendered)} auth middleware files rendered"
-    mw = rendered[0]["http"]["middlewares"]["auth"]
-    assert "chain" not in mw
-    fa = mw["forwardAuth"]
+    fa = _assert_strip_chain(rendered[0]["http"]["middlewares"])
     assert fa["address"] == FWD_URL
     assert fa["trustForwardHeader"] is True
     assert fa["authResponseHeaders"] == HEADERS
 
 
-def test_local_authentik_middleware_unchanged(ansible_jinja_env):
+def test_local_authentik_middleware_strips_client_headers(ansible_jinja_env):
     rendered = _auth_middleware_tasks("authentik", ansible_jinja_env, auth={"remote": REMOTE})
     assert len(rendered) == 1
-    fa = rendered[0]["http"]["middlewares"]["auth"]["forwardAuth"]
+    fa = _assert_strip_chain(rendered[0]["http"]["middlewares"])
     assert fa["address"] == "http://authentik-server:9000/outpost.goauthentik.io/auth/traefik"
     assert "X-authentik-jwt" in fa["authResponseHeaders"]
+
+
+@pytest.mark.parametrize("provider", ["basic", "none"])
+def test_basic_and_none_have_no_authentik_strip(ansible_jinja_env, provider):
+    rendered = _auth_middleware_tasks(provider, ansible_jinja_env, auth={})
+    assert "auth-strip-authentik-headers" not in json.dumps(rendered)
 
 
 def test_authelia_remote_unaffected_by_authentik_task(ansible_jinja_env):
