@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- Molecule (Incus) create: on a prebaked image (`DRAYVE_MOLECULE_IMAGE_PREBAKED=1`, set by the gate workflows for `u24c-base`) cloud-init no longer runs `package_update`/`packages`, so test VMs make no apt request at boot; stock images behave as before. A failing `cloud-init status --wait` now prints `cloud-init status --long` and the log tails before the job fails.
 - authentik / authentik_remote: the header strip `auth-strip-authentik-headers` now also clears the underscore form of every `X-authentik-*` header (`X_authentik_username`, ...). Go keeps these as separate headers, so a client could forge identity headers towards WSGI/CGI backends, which treat `-` and `_` alike.
 - authentik: the `authentik-outpost` Traefik router used the Traefik v2 `HostRegexp(\`{subdomain:...}.<domain>\`)` form, which v3 reads as a literal Go regex and never matches, so `/outpost.goauthentik.io/` (sign-out, callback, ping) fell through to the forwardAuth middleware (302 instead of 204). The rule is now v3 syntax (anchored, escaped regex), also covers the apex host (landing), and the router has an explicit `priority=5000`.
 

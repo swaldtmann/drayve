@@ -8,6 +8,8 @@
 #
 # Tunables (env, all optional; a platform key of the same meaning wins):
 #   DRAYVE_MOLECULE_INCUS_IMAGE   image            (images:ubuntu/24.04/cloud)
+#   DRAYVE_MOLECULE_IMAGE_PREBAKED  1/true = the image already has openssh-server
+#                                 (u24c-base), so cloud-init skips apt; unset = stock
 #   DRAYVE_MOLECULE_INCUS_CPUS    limits.cpu       (2)      platform key: cpus
 #   DRAYVE_MOLECULE_INCUS_MEMORY  limits.memory    (4GiB)   platform key: memory
 #   DRAYVE_MOLECULE_INCUS_DISK    root disk size   (20GiB)  platform key: disk
@@ -21,6 +23,9 @@
   no_log: "{{ molecule_no_log }}"
   vars:
     incus_image: "{{ lookup('ansible.builtin.env', 'DRAYVE_MOLECULE_INCUS_IMAGE') | default('images:ubuntu/24.04/cloud', true) }}"
+    # Explicit flag, not derived from the image name: a wrong "prebaked" on a stock
+    # image breaks sshd, a missing flag on a prebaked image only costs an apt run.
+    image_prebaked: "{{ (lookup('ansible.builtin.env', 'DRAYVE_MOLECULE_IMAGE_PREBAKED') | default('', true)) | bool }}"
     default_cpus: "{{ lookup('ansible.builtin.env', 'DRAYVE_MOLECULE_INCUS_CPUS') | default('2', true) }}"
     default_memory: "{{ lookup('ansible.builtin.env', 'DRAYVE_MOLECULE_INCUS_MEMORY') | default('4GiB', true) }}"
     default_disk: "{{ lookup('ansible.builtin.env', 'DRAYVE_MOLECULE_INCUS_DISK') | default('20GiB', true) }}"
@@ -64,10 +69,13 @@
       ansible.builtin.set_fact:
         user_data: |
           #cloud-config
-          # The images:ubuntu/*/cloud images ship without sshd.
+          # The images:ubuntu/*/cloud images ship without sshd. A prebaked image
+          # (u24c-base) has it, and then no apt traffic happens at boot.
+          {% if not image_prebaked %}
           package_update: true
           packages:
             - openssh-server
+          {% endif %}
           disable_root: false
           ssh_pwauth: false
           users:
@@ -123,15 +131,54 @@
       changed_when: false
 
     - name: Wait for cloud-init to finish
-      ansible.builtin.command:
-        argv: [incus, exec, "{{ item.incus_name }}", --, cloud-init, status, --wait]
-      loop: "{{ instance_plan }}"
-      register: cloud_init
-      # rc 2 = "done, recoverable errors" (e.g. a failed optional module)
-      failed_when: cloud_init.rc not in [0, 2]
-      changed_when: false
-      async: 600
-      poll: 5
+      block:
+        - name: Wait for cloud-init status
+          ansible.builtin.command:
+            argv: [incus, exec, "{{ item.incus_name }}", --, cloud-init, status, --wait]
+          loop: "{{ instance_plan }}"
+          register: cloud_init
+          # rc 2 = "done, recoverable errors" (e.g. a failed optional module)
+          failed_when: cloud_init.rc not in [0, 2]
+          changed_when: false
+          async: 600
+          poll: 5
+      rescue:
+        # The VM is destroyed right after a failed create, so its logs must reach
+        # the job log now. No retry: the cause is what we want to see.
+        - name: Collect cloud-init diagnostics
+          ansible.builtin.command:
+            argv:
+              - incus
+              - exec
+              - "{{ item.incus_name }}"
+              - --
+              - sh
+              - -c
+              - >-
+                cloud-init status --long 2>&1;
+                echo "--- /var/log/cloud-init.log (tail 60)";
+                tail -n 60 /var/log/cloud-init.log 2>&1;
+                echo "--- /var/log/cloud-init-output.log (tail 40)";
+                tail -n 40 /var/log/cloud-init-output.log 2>&1;
+                true
+          loop: "{{ instance_plan }}"
+          register: cloud_init_diag
+          changed_when: false
+          failed_when: false
+          # molecule sets no_log on the play; these logs hold no secrets
+          no_log: false
+
+        - name: Show cloud-init diagnostics
+          ansible.builtin.debug:
+            msg: "{{ item.item.incus_name }}:\n{{ item.stdout | default('') }}{{ item.stderr | default('') }}"
+          loop: "{{ cloud_init_diag.results }}"
+          loop_control:
+            label: "{{ item.item.incus_name }}"
+          no_log: false
+
+        - name: Fail after cloud-init diagnostics
+          ansible.builtin.fail:
+            msg: cloud-init did not finish cleanly (diagnostics above)
 
     - name: Wait for a global IPv4 address
       ansible.builtin.command:

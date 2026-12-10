@@ -51,6 +51,8 @@ jobs:
       # Default for all scenarios is the base image; `basic` runs on the stock image
       # (see the run step) so the real installation stays covered.
       DRAYVE_MOLECULE_INCUS_IMAGE: u24c-base
+      # u24c-base already has openssh-server: cloud-init then runs no apt at boot.
+      DRAYVE_MOLECULE_IMAGE_PREBAKED: "1"
       # Persistent pull-through caches on the buckbeak host (bridge incusci0, drayve-buckbeak
       # deploy/buckbeak/ci-pull-cache): Docker Hub on :5000, ghcr.io on :5001. The test VMs
       # reach them through the runner VM's NAT. Empty/unset outside CI = no mirror.
@@ -115,8 +117,8 @@ jobs:
             echo "::group::molecule test -s $s"
             # basic = fresh install of common + docker on the stock image; the others start
             # from the base image with those packages already in place.
-            if [ "$s" = basic ]; then image=u24c; else image=u24c-base; fi
-            DRAYVE_MOLECULE_INCUS_IMAGE="$image" molecule test -s "$s" || failed="$failed $s"
+            if [ "$s" = basic ]; then image=u24c; prebaked=; else image=u24c-base; prebaked=1; fi
+            DRAYVE_MOLECULE_INCUS_IMAGE="$image" DRAYVE_MOLECULE_IMAGE_PREBAKED="$prebaked" molecule test -s "$s" || failed="$failed $s"
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then

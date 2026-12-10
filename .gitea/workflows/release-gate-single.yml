@@ -53,6 +53,8 @@ jobs:
       # `common` and `docker`. Default is the base image; `basic` switches to the
       # stock image in the run step (real installation stays covered).
       DRAYVE_MOLECULE_INCUS_IMAGE: u24c-base
+      # u24c-base already has openssh-server: cloud-init then runs no apt at boot.
+      DRAYVE_MOLECULE_IMAGE_PREBAKED: "1"
       # Persistent pull-through caches on the buckbeak host (bridge incusci0, drayve-buckbeak
       # deploy/buckbeak/ci-pull-cache): Docker Hub on :5000, ghcr.io on :5001. The test VMs
       # reach them through the runner VM's NAT. Empty/unset outside CI = no mirror.
@@ -99,5 +101,5 @@ jobs:
         # which is reset to its clean snapshot after the job.
         run: |
           cd $WORKDIR
-          if [ "${{ inputs.scenario }}" = basic ]; then export DRAYVE_MOLECULE_INCUS_IMAGE=u24c; fi
+          if [ "${{ inputs.scenario }}" = basic ]; then export DRAYVE_MOLECULE_INCUS_IMAGE=u24c; unset DRAYVE_MOLECULE_IMAGE_PREBAKED; fi
           molecule test -s ${{ inputs.scenario }}
