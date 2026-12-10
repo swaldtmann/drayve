@@ -559,3 +559,61 @@ def test_preflight_fails_for_old_keys(ansible_available, tmp_path, old):
     r = _run_preflight(tmp_path, auth=_auth_with(**{old: "x.example.org"}))
     assert r.returncode != 0, r.stdout
     assert f"auth.remote.{old}" in r.stdout + r.stderr
+
+
+# ---- secrets role: outpost token is required ---------------------------------------
+# The real ``roles/secrets`` runs against a plaintext secrets.yml (quickstart shape).
+
+
+def _run_secrets_role(tmp_path, provider, secrets_body):
+    if shutil.which("ansible-playbook") is None:
+        pytest.skip("ansible-playbook not on PATH")
+    host = "myhost"
+    deploy = tmp_path / "site" / "deploy" / host
+    deploy.mkdir(parents=True)
+    if secrets_body is not None:
+        (deploy / "secrets.yml").write_text(secrets_body)
+    play = tmp_path / "play.yml"
+    play.write_text(
+        "---\n- hosts: all\n  connection: local\n  gather_facts: false\n  roles:\n    - secrets\n"
+    )
+    env = {**os.environ, "ANSIBLE_ROLES_PATH": str(REPO_ROOT / "ansible" / "roles")}
+    return subprocess.run(
+        [
+            "ansible-playbook",
+            "-i",
+            f"{host},",
+            str(play),
+            "-e",
+            f"ops_secrets_root={tmp_path / 'site'}",
+            "-e",
+            json.dumps({"auth": {"provider": provider}}),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [None, "lldap_jwt_secret: x\n", 'authentik_outpost_token: ""\n', 'authentik_outpost_token: "   "\n'],
+    ids=["no-file", "key-missing", "empty", "whitespace"],
+)
+def test_secrets_role_requires_outpost_token(tmp_path, body):
+    result = _run_secrets_role(tmp_path, "authentik_remote", body)
+    combined = result.stdout + result.stderr
+    assert result.returncode != 0, combined
+    assert "authentik_outpost_token" in combined, combined
+
+
+def test_secrets_role_accepts_outpost_token(tmp_path):
+    result = _run_secrets_role(tmp_path, "authentik_remote", "authentik_outpost_token: tok-123\n")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("provider", ["basic", "authentik", "authelia_remote"])
+def test_secrets_role_ignores_outpost_token_for_other_providers(tmp_path, provider):
+    result = _run_secrets_role(tmp_path, provider, "lldap_jwt_secret: x\n")
+    assert result.returncode == 0, result.stdout + result.stderr
