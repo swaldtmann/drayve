@@ -13,7 +13,7 @@ SCHEMA_PATH = "config/stack.schema.yaml"
 ENUMS = {
     "drayve_version": ["0.1.0"],
     "provider.type": ["hetzner", "manual"],
-    "auth.provider": ["none", "basic", "authelia", "authelia_remote", "authentik"],
+    "auth.provider": ["none", "basic", "authelia", "authelia_remote", "authentik", "authentik_remote"],
     "monitoring.profile": ["full", "light", "none"],
     "secrets.mode": ["quickstart", "sops"],
     "backup.target": ["kedge", "local", "sftp"],
@@ -167,7 +167,14 @@ def validate(config):
             )
 
     # access_control / users / remote: rules shared with the Ansible preflight
-    auth_errors, auth_warnings = check_auth(auth)
+    # authentik_remote also checks that the site's Traefik hosts sit below auth.remote.cookie_domain
+    # (landing resolves like ansible/vars/drayve_hosts.yml: hosts.landing, services.landing.domain, stack.domain).
+    site_hosts = [
+        effective_host("traefik"),
+        effective_host("grafana"),
+        hosts.get("landing") or get_nested(config, "services.landing.domain") or get_nested(config, "stack.domain"),
+    ]
+    auth_errors, auth_warnings = check_auth(auth, [h for h in site_hosts if h])
     errors.extend(auth_errors)
     warnings.extend(auth_warnings)
 

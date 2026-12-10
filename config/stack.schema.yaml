@@ -95,6 +95,7 @@ properties:
           - authelia
           - authelia_remote
           - authentik
+          - authentik_remote
         default: basic
       cookie_domain:
         type: string
@@ -132,7 +133,10 @@ properties:
           is rejected. Not set: Authelia default.
       remote:
         type: object
-        description: Authelia of another drayve host (required with auth.provider=authelia_remote).
+        description: >
+          Authelia of another drayve host (auth.provider=authelia_remote: forward_auth_url and
+          portal_url required) or central Authentik (auth.provider=authentik_remote:
+          forward_auth_url and cookie_domain required, portal_url optional).
         additionalProperties: false
         properties:
           forward_auth_url:
@@ -141,12 +145,23 @@ properties:
               Full forward-auth endpoint of the other host's Authelia, must start with
               https:// (e.g. https://auth.node01.example.org/api/authz/forward-auth).
               Traefik's auth@file middleware calls it.
+              With authentik_remote the path must be exactly /outpost.goauthentik.io/auth/traefik
+              on the central Authentik host.
           portal_url:
             type: string
             description: >
               Portal URL of the other host's Authelia (e.g. https://auth.node01.example.org).
-              Only used for the link on the landing page; the login redirect comes from
+              Only used for the link on the landing page (optional with authentik_remote); the
+              login redirect comes from
               the Authelia host's own session.cookies[].authelia_url.
+          cookie_domain:
+            type: string
+            description: >
+              Only with auth.provider=authentik_remote. Parent domain of the Authentik proxy
+              provider in forward-auth domain mode ("Cookie domain" there), e.g. example.org.
+              Lower-case domain without scheme, port, path or leading dot; every Traefik host
+              of this site (stack.domain, hosts.traefik/grafana/landing) must be equal to it
+              or below it.
       lldap:
         type: boolean
         description: Deploy LLDAP as user backend (only with auth.provider=authelia).

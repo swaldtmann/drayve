@@ -114,6 +114,33 @@
   when: auth_provider == "authentik"
   tags: [traefik, auth]
 
+# authentik_remote: the central Authentik of another host (auth.remote.forward_auth_url)
+# with a proxy provider in forward-auth domain mode (auth.remote.cookie_domain). Login and
+# callback run on the Authentik host itself, so this site needs no /outpost.goauthentik.io
+# route and no Authentik container. Same file name as the local authentik middleware: only one
+# of the two is ever active, and the file defines the middleware `auth` exactly once.
+# https://docs.goauthentik.io/add-secure-apps/providers/proxy/create-proxy-provider/
+- name: Deploy forwardAuth middleware (authentik_remote)
+  ansible.builtin.copy:
+    dest: "{{ traefik_dynamic_dir }}/auth-authentik.yml"
+    content: |
+      http:
+        middlewares:
+          auth:
+            forwardAuth:
+              address: "{{ auth.remote.forward_auth_url }}"
+              trustForwardHeader: true
+              authResponseHeaders:
+                - X-authentik-username
+                - X-authentik-groups
+                - X-authentik-email
+                - X-authentik-uid
+    owner: "{{ drayve_user }}"
+    group: "{{ drayve_group }}"
+    mode: "0644"
+  when: auth_provider == "authentik_remote"
+  tags: [traefik, auth]
+
 - name: Deploy no-auth middleware (passthrough)
   ansible.builtin.copy:
     dest: "{{ traefik_dynamic_dir }}/auth-none.yml"
@@ -137,7 +164,7 @@
   when: >-
     (item == 'auth-basic.yml' and auth_provider != 'basic') or
     (item == 'auth-authelia.yml' and auth_provider not in ['authelia', 'authelia_remote']) or
-    (item == 'auth-authentik.yml' and auth_provider != 'authentik') or
+    (item == 'auth-authentik.yml' and auth_provider not in ['authentik', 'authentik_remote']) or
     (item == 'auth-none.yml' and auth_provider != 'none')
   tags: [traefik, auth]
 

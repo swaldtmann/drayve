@@ -30,11 +30,15 @@ USER_KEYS = ("name", "displayname", "email", "groups")
 ACCESS_CONTROL_KEYS = ("default_policy", "rules")
 RULE_KEYS = ("domain", "policy", "groups", "resources", "networks")
 REMOTE_KEYS = ("forward_auth_url", "portal_url")
+AUTHENTIK_REMOTE_KEYS = ("forward_auth_url", "portal_url", "cookie_domain")
 # trusted_proxies: shortest accepted prefix per family (a /1 trusts half the internet)
 MIN_PREFIX_V4 = 8
 MIN_PREFIX_V6 = 16
 IPV4_MAPPED = ipaddress.ip_network("::ffff:0:0/96")
 FORWARD_AUTH_PATH = "/api/authz/forward-auth"
+AUTHENTIK_FORWARD_AUTH_PATH = "/outpost.goauthentik.io/auth/traefik"
+# lower-case DNS name, at least two labels (a bare TLD as cookie domain would span every site)
+COOKIE_DOMAIN_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+")
 TEMPLATE_MARKERS = ("{{", "{%")
 # Authelia duration: units y M w d h m s, may be chained (e.g. 1h30m)
 DURATION_RE = re.compile(r"(?:[0-9]+[yMwdhms])+")
@@ -305,8 +309,97 @@ def _check_session(auth, errors) -> None:
             errors.append(f"{where} must be a duration string like 30m, 8h or 1d, got {value!r}")
 
 
-def check_auth(auth) -> tuple[list[str], list[str]]:
-    """Return (errors, warnings) for the ``auth`` section of a stack."""
+def _below(host: str, domain: str) -> bool:
+    return host == domain or host.endswith("." + domain)
+
+
+def _check_authentik_remote(auth, hosts, errors, warnings) -> None:
+    """authentik_remote: forwardAuth against a central Authentik (proxy provider, domain mode)."""
+    remote = auth.get("remote")
+    remote = remote if isinstance(remote, dict) else {}
+    _check_keys(remote, AUTHENTIK_REMOTE_KEYS, "auth.remote", errors)
+    fwd = remote.get("forward_auth_url")
+    cookie = remote.get("cookie_domain")
+    portal = remote.get("portal_url")
+
+    fwd_host = None
+    if not fwd:
+        errors.append(
+            "auth.provider=authentik_remote requires auth.remote.forward_auth_url "
+            f"(https://<authentik host>{AUTHENTIK_FORWARD_AUTH_PATH})"
+        )
+    elif (
+        not isinstance(fwd, str)
+        or not fwd.startswith("https://")
+        or any(c.isspace() or c in "\"'" for c in fwd)
+    ):
+        errors.append(
+            "auth.remote.forward_auth_url must be a string starting with https:// "
+            "(no whitespace or quotes)"
+        )
+    elif _has_template(fwd):
+        _check_template_syntax(fwd, "auth.remote.forward_auth_url", errors)
+    else:
+        parts = urlsplit(fwd)
+        fwd_host = parts.hostname
+        if parts.path != AUTHENTIK_FORWARD_AUTH_PATH:
+            errors.append(
+                "auth.remote.forward_auth_url must point at the Authentik forward-auth "
+                f"endpoint with the path {AUTHENTIK_FORWARD_AUTH_PATH} (got path "
+                f"{parts.path or '/'!r}); any other path does not run the proxy provider's "
+                "authorisation check"
+            )
+        if parts.query or parts.fragment:
+            errors.append("auth.remote.forward_auth_url must not carry a query or fragment")
+
+    cookie_ok = False
+    if cookie is None or cookie == "":
+        errors.append(
+            "auth.provider=authentik_remote requires auth.remote.cookie_domain (the 'Cookie "
+            "domain' of the Authentik proxy provider, e.g. example.org)"
+        )
+    elif not isinstance(cookie, str) or not COOKIE_DOMAIN_RE.fullmatch(cookie):
+        shown = "" if not isinstance(cookie, str) or _has_template(cookie) else f" (got {cookie!r})"
+        errors.append(
+            "auth.remote.cookie_domain must be a lower-case domain with at least two labels, "
+            "without scheme, port, path or leading dot, e.g. example.org" + shown
+        )
+    else:
+        cookie_ok = True
+
+    if portal and (
+        not isinstance(portal, str)
+        or not portal.startswith("https://")
+        or any(c.isspace() or c in "\"'" for c in portal)
+    ):
+        errors.append("auth.remote.portal_url must be a string starting with https://")
+
+    if not cookie_ok:
+        return
+    if fwd_host and not _below(fwd_host, cookie):
+        warnings.append(
+            f"auth.remote.forward_auth_url host '{fwd_host}' is not below auth.remote."
+            f"cookie_domain '{cookie}'; the Authentik login sets the cookie for that domain "
+            "and the browser rejects it from a host outside it"
+        )
+    for host in hosts or []:
+        if not isinstance(host, str) or not host:
+            continue
+        if _has_template(host) or not _below(host.lower(), cookie):
+            shown = "a host" if _has_template(host) else f"host '{host}'"
+            errors.append(
+                f"{shown} of this site is not equal to or below auth.remote.cookie_domain "
+                f"'{cookie}': the Authentik cookie is not valid there and every request "
+                "would loop through the login"
+            )
+
+
+def check_auth(auth, hosts=None) -> tuple[list[str], list[str]]:
+    """Return (errors, warnings) for the ``auth`` section of a stack.
+
+    ``hosts``: FQDNs of this site's Traefik hosts (checked against
+    ``auth.remote.cookie_domain`` with authentik_remote); optional.
+    """
     errors: list[str] = []
     warnings: list[str] = []
     if auth is None:
@@ -318,6 +411,9 @@ def check_auth(auth) -> tuple[list[str], list[str]]:
 
     if provider == "authelia_remote":
         _check_remote(auth, errors, warnings)
+
+    if provider == "authentik_remote":
+        _check_authentik_remote(auth, hosts, errors, warnings)
 
     if provider == "authelia":
         _check_session(auth, errors)
@@ -410,12 +506,12 @@ def check_trusted_proxies(security) -> list[str]:
 # ---- Ansible filter plugin ---------------------------------------------------------
 
 
-def drayve_auth_errors(auth):
-    return check_auth(auth)[0]
+def drayve_auth_errors(auth, hosts=None):
+    return check_auth(auth, hosts)[0]
 
 
-def drayve_auth_warnings(auth):
-    return check_auth(auth)[1]
+def drayve_auth_warnings(auth, hosts=None):
+    return check_auth(auth, hosts)[1]
 
 
 def drayve_trusted_proxies_errors(security):

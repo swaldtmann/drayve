@@ -222,6 +222,7 @@ Both strategies coexist. When adding new services, container logs are picked up 
 | `basic` | Traefik middleware | HTTP basic auth via Traefik, credentials in secrets |
 | `authelia` | Authelia + optional LLDAP | Full SSO portal with session management, 2FA support |
 | `authentik` | Authentik (planned) | Enterprise SSO with AD/SAML/OIDC |
+| `authentik_remote` | Traefik forwardAuth only | No auth container on the site; `auth@file` asks a central Authentik on another host (proxy provider, forward-auth domain mode, cookie shared via `auth.remote.cookie_domain`). See `docs/configuration.md` |
 
 ## Secrets
 
