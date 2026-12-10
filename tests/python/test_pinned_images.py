@@ -31,6 +31,7 @@ REPOS = {
     "authelia_image": "authelia/authelia",
     "lldap_image": "lldap/lldap",
     "authentik_image": "ghcr.io/goauthentik/server",
+    "authentik_outpost_image": "ghcr.io/goauthentik/proxy",
     "authentik_pg_image": "postgres",
     "authentik_redis_image": "redis",
     "node_exporter_image": "prom/node-exporter",

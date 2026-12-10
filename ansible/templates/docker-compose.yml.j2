@@ -269,6 +269,32 @@ services:
         condition: service_healthy
 {% endif %}
 
+{% if auth_provider == 'authentik_remote' %}
+  # Proxy outpost of this site: connects to the central Authentik (auth.remote.authentik_url) and
+  # answers the forwardAuth calls of auth@file. The token is created on the central Authentik
+  # (sops secret authentik_outpost_token). Image tag = version of the central Authentik server.
+  # https://docs.goauthentik.io/add-secure-apps/outposts/manual-deploy-docker-compose/
+  authentik-outpost:
+    image: {{ authentik_outpost_image | default('ghcr.io/goauthentik/proxy:2026.8.6') }}
+    container_name: authentik-outpost
+    restart: unless-stopped
+    mem_limit: {{ mem_authentik_outpost }}
+    environment:
+      - AUTHENTIK_HOST={{ auth.remote.authentik_url | trim('/') }}
+      - AUTHENTIK_INSECURE=false
+      - AUTHENTIK_TOKEN=${AUTHENTIK_OUTPOST_TOKEN}
+    labels:
+      - "traefik.enable=true"
+      # Single-application callback path on every protected host (must be reachable without auth middleware).
+      # Same rule as the local authentik router: Traefik v3 HostRegexp, explicit service, priority above the app routers.
+      - "traefik.http.routers.authentik-outpost.rule=(HostRegexp(`^[a-z0-9-]+\\.{{ drayve_domain | regex_escape | replace('\\', '\\\\') }}$$`) || Host(`{{ drayve_domain }}`){{ _outpost_extra_hosts }}) && PathPrefix(`/outpost.goauthentik.io/`)"
+      - "traefik.http.routers.authentik-outpost.priority=5000"
+      - "traefik.http.routers.authentik-outpost.entrypoints=websecure"
+      - "traefik.http.routers.authentik-outpost.tls=true"
+      - "traefik.http.routers.authentik-outpost.tls.certresolver={{ traefik_certresolver }}"
+      - "traefik.http.routers.authentik-outpost.service=authentik-outpost"
+      - "traefik.http.services.authentik-outpost.loadbalancer.server.port=9000"
+{% endif %}
 {% if landing_enabled | default(true) %}
   # === Landing page ===
   landing:

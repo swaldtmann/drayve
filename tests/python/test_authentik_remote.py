@@ -1,21 +1,25 @@
 """Tests for ``auth.provider: authentik_remote``.
 
-A site without an Authentik of its own protects its services with Traefik
-forwardAuth against a central Authentik on another host. The Authentik proxy
-provider runs in domain-level forward-auth mode (cookie valid for a shared
-parent domain, login and callback served by the central Authentik host), so
-the site needs no ``/outpost.goauthentik.io/`` routes of its own.
-Doc: https://docs.goauthentik.io/add-secure-apps/providers/proxy/create-proxy-provider/
-("Forward auth (domain level)").
+A site without an Authentik of its own runs a proxy outpost container
+(``authentik-outpost``) that connects to a central Authentik on another host
+(``auth.remote.authentik_url``, token from the site's sops secrets). Traefik's
+``auth@file`` forwardAuth asks that local outpost; the outpost path
+``/outpost.goauthentik.io/`` (single-application callback) is routed to it on
+every protected host. This works for sites under other domains than the
+central Authentik, which a shared cookie domain could not serve.
+Docs:
+  https://docs.goauthentik.io/add-secure-apps/outposts/manual-deploy-docker-compose/
+  https://docs.goauthentik.io/add-secure-apps/providers/proxy/server_traefik/
 
 Covers:
-  - Schema: provider enum, ``auth.remote.cookie_domain``.
-  - Traefik role: forwardAuth middleware, stale-file cleanup, no Authentik
-    container or outpost router in compose.
+  - Schema: provider enum, ``auth.remote.authentik_url`` (no cookie_domain / forward_auth_url).
+  - Traefik role: forwardAuth middleware against the outpost, stale-file cleanup.
+  - Compose: outpost container (image, env, token), outpost-path router.
+  - Secrets plumbing: env.j2, secrets role, secrets template.
   - Landing page link.
   - Fail-early checks (scripts/validate-stack.py and the Ansible preflight
-    ``ansible/tasks/auth_preflight.yml``): required keys, https, exact
-    forward-auth path, cookie domain syntax, site hosts below the cookie domain.
+    ``ansible/tasks/auth_preflight.yml``): required key, https, origin only,
+    old keys rejected.
 
 Run: ``pytest tests/python/test_authentik_remote.py``
 """
@@ -40,10 +44,13 @@ COMPOSE_DIR = REPO_ROOT / "ansible" / "templates"
 PREFLIGHT_TASKS = REPO_ROOT / "ansible" / "tasks" / "auth_preflight.yml"
 VALIDATOR_PATH = REPO_ROOT / "scripts" / "validate-stack.py"
 SCHEMA_PATH = REPO_ROOT / "config" / "stack.schema.yaml"
+SECRETS_ROLE = REPO_ROOT / "ansible" / "roles" / "secrets" / "tasks" / "main.yml"
+SECRETS_TEMPLATE = REPO_ROOT / "scripts" / "secrets-template.sh"
 
 DOMAIN = "mon.stream.example.org"
-FWD_URL = "https://auth.stream.example.org/outpost.goauthentik.io/auth/traefik"
-REMOTE = {"forward_auth_url": FWD_URL, "cookie_domain": "stream.example.org"}
+AUTHENTIK_URL = "https://auth.authbox.org"
+OUTPOST_URL = "http://authentik-outpost:9000/outpost.goauthentik.io/auth/traefik"
+REMOTE = {"authentik_url": AUTHENTIK_URL}
 AUTH = {"provider": "authentik_remote", "remote": REMOTE}
 HEADERS = ["X-authentik-username", "X-authentik-groups", "X-authentik-email", "X-authentik-uid"]
 
@@ -116,10 +123,11 @@ def test_schema_enum_has_authentik_remote():
     assert "authentik_remote" in schema["properties"]["auth"]["properties"]["provider"]["enum"]
 
 
-def test_schema_remote_has_cookie_domain():
+def test_schema_remote_has_authentik_url_and_no_cookie_domain():
     schema = yaml.safe_load(SCHEMA_PATH.read_text())
     remote = schema["properties"]["auth"]["properties"]["remote"]
-    assert "cookie_domain" in remote["properties"]
+    assert "authentik_url" in remote["properties"]
+    assert "cookie_domain" not in remote["properties"]
     assert remote["additionalProperties"] is False
 
 
@@ -153,11 +161,11 @@ def _assert_strip_chain(mws: dict) -> dict:
     return mws["auth-forward"]["forwardAuth"]
 
 
-def test_middleware_forward_auth_against_central_authentik(ansible_jinja_env):
+def test_middleware_forward_auth_against_site_outpost(ansible_jinja_env):
     rendered = _auth_middleware_tasks("authentik_remote", ansible_jinja_env, auth=AUTH)
     assert len(rendered) == 1, f"{len(rendered)} auth middleware files rendered"
     fa = _assert_strip_chain(rendered[0]["http"]["middlewares"])
-    assert fa["address"] == FWD_URL
+    assert fa["address"] == OUTPOST_URL
     assert fa["trustForwardHeader"] is True
     assert fa["authResponseHeaders"] == HEADERS
 
@@ -177,7 +185,9 @@ def test_basic_and_none_have_no_authentik_strip(ansible_jinja_env, provider):
 
 
 def test_authelia_remote_unaffected_by_authentik_task(ansible_jinja_env):
-    rendered = _auth_middleware_tasks("authelia_remote", ansible_jinja_env, auth={"remote": REMOTE})
+    rendered = _auth_middleware_tasks(
+        "authelia_remote", ansible_jinja_env, auth={"remote": {"forward_auth_url": "https://a.example.org/api/authz/forward-auth"}}
+    )
     assert len(rendered) == 1
     assert "auth-forward" in rendered[0]["http"]["middlewares"]
 
@@ -200,12 +210,14 @@ def render_compose(ansible_jinja_env):
         ctx = {
             "crowdsec_enabled": False,
             "auth_provider": "authentik_remote",
+            "auth": AUTH,
             "security": {},
             "monitoring_services": {"grafana": True},
             "drayve_domain": DOMAIN,
             "drayve_hosts": default_hosts(DOMAIN),
             "mem_traefik": "128m",
             "mem_grafana": "256m",
+            "mem_authentik_outpost": "128m",
             "grafana_image": "grafana/grafana:12.3.6",
             "traefik_certresolver": "letsencrypt",
         }
@@ -215,9 +227,70 @@ def render_compose(ansible_jinja_env):
     return _render
 
 
-def test_compose_has_no_authentik_or_authelia_service(render_compose):
+def _outpost(compose: dict) -> dict:
+    assert "authentik-outpost" in compose["services"], list(compose["services"])
+    return compose["services"]["authentik-outpost"]
+
+
+def test_compose_has_outpost_but_no_authentik_server_or_authelia(render_compose):
     services = render_compose()["services"]
-    assert not [s for s in services if s.startswith(("authentik", "authelia", "lldap"))], list(services)
+    assert "authentik-outpost" in services
+    assert not [s for s in services if s.startswith(("authentik-server", "authentik-worker", "authentik-db",
+                                                     "authentik-redis", "authelia", "lldap"))], list(services)
+
+
+def test_outpost_image_is_pinned_to_server_version(render_compose):
+    svc = _outpost(render_compose())
+    assert svc["image"] == "ghcr.io/goauthentik/proxy:2026.8.6"
+    assert svc["container_name"] == "authentik-outpost"
+    assert svc["restart"] == "unless-stopped"
+
+
+def test_outpost_image_overridable(render_compose):
+    svc = _outpost(render_compose(authentik_outpost_image="ghcr.io/goauthentik/proxy:2027.1.0"))
+    assert svc["image"] == "ghcr.io/goauthentik/proxy:2027.1.0"
+
+
+def test_outpost_env_points_at_central_authentik(render_compose):
+    env = _outpost(render_compose())["environment"]
+    assert f"AUTHENTIK_HOST={AUTHENTIK_URL}" in env
+    assert "AUTHENTIK_INSECURE=false" in env
+    # token comes from the .env file (sops secret), never inline
+    assert "AUTHENTIK_TOKEN=${AUTHENTIK_OUTPOST_TOKEN}" in env
+
+
+def test_outpost_publishes_no_ports(render_compose):
+    assert "ports" not in _outpost(render_compose())
+
+
+def test_outpost_router_routes_outpost_path_with_priority(render_compose):
+    labels = _outpost(render_compose())["labels"]
+    rule = next(l for l in labels if l.startswith("traefik.http.routers.authentik-outpost.rule="))
+    assert "PathPrefix(`/outpost.goauthentik.io/`)" in rule
+    # v3 syntax: anchored regex for sub-hosts + apex host, no v2 {name:regex} form
+    assert "HostRegexp(`^[a-z0-9-]+\\.mon\\.stream\\.example\\.org$$`)" in rule
+    assert "Host(`mon.stream.example.org`)" in rule
+    assert "{subdomain" not in rule
+    assert "traefik.http.routers.authentik-outpost.priority=5000" in labels
+    assert "traefik.http.routers.authentik-outpost.service=authentik-outpost" in labels
+    assert "traefik.http.services.authentik-outpost.loadbalancer.server.port=9000" in labels
+    assert "traefik.enable=true" in labels
+    # outpost path must answer without the auth middleware (it IS the auth endpoint)
+    assert not [l for l in labels if "authentik-outpost.middlewares" in l]
+
+
+def test_outpost_router_covers_hosts_outside_site_domain(render_compose):
+    hosts = default_hosts(DOMAIN) | {"landing": "landing.elsewhere.net"}
+    labels = _outpost(render_compose(drayve_hosts=hosts))["labels"]
+    rule = next(l for l in labels if ".authentik-outpost.rule=" in l)
+    assert "Host(`landing.elsewhere.net`)" in rule
+
+
+def test_outpost_outranks_app_routers(render_compose):
+    services = render_compose()["services"]
+    labels = [l for s in services.values() for l in s.get("labels", [])]
+    prios = [int(l.rsplit("=", 1)[1]) for l in labels if l.endswith(tuple("0123456789")) and ".priority=" in l]
+    assert max(prios) == 5000
 
 
 def test_compose_routers_use_auth_middleware(render_compose):
@@ -226,9 +299,31 @@ def test_compose_routers_use_auth_middleware(render_compose):
         assert f"traefik.http.routers.{router}.middlewares=auth@file" in services[name]["labels"], name
 
 
-def test_compose_has_no_outpost_router(render_compose):
-    labels = [l for s in render_compose()["services"].values() for l in s.get("labels", [])]
-    assert not [l for l in labels if "outpost" in l], labels
+def test_other_providers_have_no_outpost_container(render_compose):
+    for provider in ("basic", "none"):
+        services = render_compose(auth_provider=provider, auth={})["services"]
+        assert "authentik-outpost" not in services, provider
+
+
+# ---- secrets plumbing ---------------------------------------------------------------
+
+
+def test_env_template_emits_outpost_token(ansible_jinja_env):
+    env = ansible_jinja_env(COMPOSE_DIR)
+    out = env.get_template("env.j2").render(authentik_outpost_token="tok-123")
+    assert "AUTHENTIK_OUTPOST_TOKEN=tok-123" in out.splitlines()
+
+
+def test_secrets_role_maps_outpost_token():
+    tasks = yaml.safe_load(SECRETS_ROLE.read_text())
+    task = next(t for t in tasks if t["name"] == "Set secret variables")
+    assert "authentik_outpost_token" in task["ansible.builtin.set_fact"]
+
+
+def test_secrets_template_lists_outpost_token():
+    text = SECRETS_TEMPLATE.read_text()
+    assert "authentik_outpost_token" in text
+    assert "authentik_remote" in text
 
 
 # ---- landing page ------------------------------------------------------------------
@@ -249,7 +344,7 @@ def render_landing(ansible_jinja_env):
 
 
 def test_landing_links_portal_when_set(render_landing):
-    portal = "https://auth.stream.example.org"
+    portal = "https://auth.authbox.org"
     html = render_landing(
         auth_provider="authentik_remote", auth={"remote": {**REMOTE, "portal_url": portal}}
     )
@@ -267,147 +362,101 @@ def test_landing_without_portal_url_has_no_auth_section(render_landing):
 
 def test_validator_accepts_valid_config():
     assert _errors(AUTH) == []
+    assert _warnings(AUTH) == []
 
 
 def test_validator_accepts_optional_portal_url():
-    assert _errors(_auth_with(portal_url="https://auth.stream.example.org")) == []
+    assert _errors(_auth_with(portal_url="https://auth.authbox.org")) == []
 
 
-def test_validator_accepts_cookie_domain_equal_to_site_domain():
-    assert _errors(_auth_with(cookie_domain=DOMAIN), domain=DOMAIN) == []
-
-
-def test_validator_accepts_host_overrides_below_cookie_domain():
-    hosts = {"grafana": "g.stream.example.org", "landing": "stream.example.org"}
+def test_validator_accepts_site_under_a_different_domain_than_authentik():
+    """The point of the outpost: no shared cookie domain needed."""
+    assert _errors(AUTH, domain="x.buckbeak.ewaldshof.de") == []
+    hosts = {"grafana": "g.other.org", "landing": "landing.other.net"}
     assert _errors(AUTH, hosts=hosts) == []
+
+
+@pytest.mark.parametrize("url", [AUTHENTIK_URL, AUTHENTIK_URL + "/", "https://auth.authbox.org:9443"])
+def test_validator_accepts_origin_forms(url):
+    assert _errors(_auth_with(authentik_url=url)) == []
 
 
 def test_validator_no_admin_group_needed():
     assert not any("admin_group" in e for e in _errors(AUTH))
 
 
-# ---- validator: required keys ---------------------------------------------------------
+# ---- validator: required key ---------------------------------------------------------
 
 
-@pytest.mark.parametrize("missing", ["forward_auth_url", "cookie_domain"])
-def test_validator_rejects_missing_key(missing):
-    errors = _errors(_auth_with(**{missing: None}))
-    assert any(f"auth.remote.{missing}" in e for e in errors), errors
+def test_validator_rejects_missing_authentik_url():
+    errors = _errors(_auth_with(authentik_url=None))
+    assert any("auth.remote.authentik_url" in e for e in errors), errors
 
 
 def test_validator_rejects_missing_remote_block():
     errors = _errors({"provider": "authentik_remote"})
-    assert any("auth.remote.forward_auth_url" in e for e in errors), errors
-    assert any("auth.remote.cookie_domain" in e for e in errors), errors
+    assert any("auth.remote.authentik_url" in e for e in errors), errors
 
 
 def test_validator_rejects_unknown_remote_key():
-    errors = _errors(_auth_with(cookie_domein="stream.example.org"))
-    assert any("auth.remote.cookie_domein" in e for e in errors), errors
+    errors = _errors(_auth_with(authentik_ulr=AUTHENTIK_URL))
+    assert any("auth.remote.authentik_ulr" in e for e in errors), errors
 
 
-# ---- validator: forward_auth_url -------------------------------------------------------
+@pytest.mark.parametrize("old", ["forward_auth_url", "cookie_domain"])
+def test_validator_rejects_old_domain_mode_keys(old):
+    errors = _errors(_auth_with(**{old: "stream.example.org"}))
+    hit = [e for e in errors if f"auth.remote.{old}" in e]
+    assert hit, errors
+    assert "authentik_url" in hit[0], hit
+
+
+# ---- validator: authentik_url -------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     "url",
     [
-        "http://auth.stream.example.org/outpost.goauthentik.io/auth/traefik",
-        "auth.stream.example.org/outpost.goauthentik.io/auth/traefik",
-        "https://auth.stream.example.org/outpost.goauthentik.io/auth/traefik x",
-        'https://auth.stream.example.org/outpost.goauthentik.io/auth/traefik"',
+        "http://auth.authbox.org",
+        "auth.authbox.org",
+        "https://auth.authbox.org x",
+        'https://auth.authbox.org"',
+        "https://auth.authbox.org'",
+        "https://",
     ],
 )
 def test_validator_rejects_bad_scheme_or_chars(url):
-    errors = _errors(_auth_with(forward_auth_url=url))
-    assert any("forward_auth_url" in e and "https://" in e for e in errors), errors
+    errors = _errors(_auth_with(authentik_url=url))
+    assert any("authentik_url" in e and "https://" in e for e in errors), errors
 
 
 @pytest.mark.parametrize(
-    "path",
+    "url",
     [
-        "",
-        "/",
-        "/outpost.goauthentik.io/auth/nginx",
-        "/outpost.goauthentik.io/auth/traefik/",
-        "/outpost.goauthentik.io/start",
-        "/api/authz/forward-auth",
+        "https://auth.authbox.org/outpost.goauthentik.io/auth/traefik",
+        "https://auth.authbox.org/if/flow/x",
+        "https://auth.authbox.org?x=1",
+        "https://auth.authbox.org/#frag",
     ],
 )
-def test_validator_rejects_wrong_path(path):
-    errors = _errors(_auth_with(forward_auth_url="https://auth.stream.example.org" + path))
-    assert any("/outpost.goauthentik.io/auth/traefik" in e for e in errors), errors
+def test_validator_rejects_path_query_fragment(url):
+    errors = _errors(_auth_with(authentik_url=url))
+    assert any("authentik_url" in e and "origin" in e for e in errors), errors
 
 
-def test_validator_rejects_query_in_forward_auth_url():
-    errors = _errors(_auth_with(forward_auth_url=FWD_URL + "?x=1"))
-    assert any("forward_auth_url" in e and "query" in e for e in errors), errors
+def test_validator_rejects_non_string_authentik_url():
+    errors = _errors(_auth_with(authentik_url=["https://a"]))
+    assert any("authentik_url" in e for e in errors), errors
 
 
-def test_validator_warns_when_authentik_host_outside_cookie_domain():
-    warnings = _warnings(_auth_with(forward_auth_url="https://auth.other.org/outpost.goauthentik.io/auth/traefik"))
-    assert any("forward_auth_url" in w and "cookie_domain" in w for w in warnings), warnings
-
-
-def test_validator_no_warning_for_matching_authentik_host():
-    assert _warnings(AUTH) == []
-
-
-def test_validator_rejects_non_string_forward_auth_url():
-    errors = _errors(_auth_with(forward_auth_url=["https://a"]))
-    assert any("forward_auth_url" in e for e in errors), errors
-
-
-# ---- validator: cookie_domain -----------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        "https://stream.example.org",
-        ".stream.example.org",
-        "stream.example.org:443",
-        "stream.example.org/",
-        "Stream.Example.org",
-        "stream example.org",
-        "org",
-        "{{ x }}.org",
-        "",
-        42,
-    ],
-)
-def test_validator_rejects_bad_cookie_domain(value):
-    errors = _errors(_auth_with(cookie_domain=value), domain="stream.example.org")
-    assert any("cookie_domain" in e for e in errors), (value, errors)
-
-
-def test_validator_bad_cookie_domain_does_not_echo_template():
-    errors = _errors(_auth_with(cookie_domain="{{ lookup('env','HOME') }}.org"))
+def test_validator_template_syntax_in_url_rejected_without_echo():
+    errors = _errors(_auth_with(authentik_url="https://{{lookup(HOME)}}.org"))
+    assert any("authentik_url" in e and "template" in e for e in errors), errors
     assert not any("lookup" in e for e in errors), errors
 
 
-@pytest.mark.parametrize(
-    "domain, hosts",
-    [
-        ("mon.other.org", None),
-        ("evilstream.example.org", None),  # suffix without label boundary
-        (DOMAIN, {"grafana": "grafana.other.org"}),
-        (DOMAIN, {"traefik": "t.other.org"}),
-        (DOMAIN, {"landing": "landing.other.org"}),
-    ],
-)
-def test_validator_rejects_site_host_outside_cookie_domain(domain, hosts):
-    errors = _errors(AUTH, domain=domain, hosts=hosts)
-    assert any("cookie_domain" in e and "stream.example.org" in e for e in errors), errors
-
-
-def test_validator_ignores_unused_auth_and_ldap_hosts():
-    hosts = {"auth": "auth.elsewhere.net", "ldap": "ldap.elsewhere.net"}
-    assert _errors(AUTH, hosts=hosts) == []
-
-
 def test_validator_portal_url_must_be_https():
-    errors = _errors(_auth_with(portal_url="http://auth.stream.example.org"))
+    errors = _errors(_auth_with(portal_url="http://auth.authbox.org"))
     assert any("portal_url" in e and "https://" in e for e in errors), errors
 
 
@@ -416,38 +465,31 @@ def test_validator_portal_url_must_be_https():
 
 @pytest.mark.parametrize("provider", ["basic", "none", "authelia"])
 def test_other_providers_ignore_authentik_remote_checks(provider):
-    errors = _errors({"provider": provider, "remote": {"cookie_domain": "Bad Value"}})
-    assert not any("cookie_domain" in e for e in errors), errors
+    errors = _errors({"provider": provider, "remote": {"authentik_url": "nonsense"}})
+    assert not any("authentik_url" in e for e in errors), errors
 
 
-def test_authelia_remote_still_rejects_cookie_domain_key():
-    """cookie_domain is an authentik_remote key; authelia_remote keeps its strict key set."""
+def test_authelia_remote_still_rejects_authentik_keys():
     errors = _errors(
         {
             "provider": "authelia_remote",
             "remote": {
                 "forward_auth_url": "https://auth.stream.example.org/api/authz/forward-auth",
                 "portal_url": "https://auth.stream.example.org",
-                "cookie_domain": "stream.example.org",
+                "authentik_url": AUTHENTIK_URL,
             },
         }
     )
-    assert any("auth.remote.cookie_domain" in e for e in errors), errors
+    assert any("auth.remote.authentik_url" in e for e in errors), errors
 
 
 # ---- shared filter (ansible preflight entry point) ----------------------------------------------
 
 
-def test_filter_checks_hosts_argument():
+def test_filter_flags_missing_url():
     drayve_auth = _load_filter()
-    ok = drayve_auth.drayve_auth_errors(AUTH, ["traefik.stream.example.org"])
-    bad = drayve_auth.drayve_auth_errors(AUTH, ["traefik.other.org"])
-    assert ok == []
-    assert any("traefik.other.org" in e for e in bad), bad
-
-
-def test_filter_hosts_argument_is_optional():
-    assert _load_filter().drayve_auth_errors(AUTH) == []
+    assert drayve_auth.drayve_auth_errors(AUTH) == []
+    assert drayve_auth.drayve_auth_errors({"provider": "authentik_remote"})
 
 
 def _load_filter():
@@ -495,29 +537,25 @@ def test_preflight_passes_for_valid_config(ansible_available, tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
 
 
-@pytest.mark.parametrize("missing", ["forward_auth_url", "cookie_domain"])
-def test_preflight_fails_for_missing_key(ansible_available, tmp_path, missing):
-    r = _run_preflight(tmp_path, auth=_auth_with(**{missing: None}))
+def test_preflight_passes_for_site_under_other_domain(ansible_available, tmp_path):
+    r = _run_preflight(tmp_path, domain="mon.other.org", auth=AUTH)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_preflight_fails_for_missing_url(ansible_available, tmp_path):
+    r = _run_preflight(tmp_path, auth=_auth_with(authentik_url=None))
     assert r.returncode != 0, r.stdout
-    assert f"auth.remote.{missing}" in r.stdout + r.stderr
+    assert "auth.remote.authentik_url" in r.stdout + r.stderr
 
 
 def test_preflight_fails_for_non_https_url(ansible_available, tmp_path):
-    r = _run_preflight(
-        tmp_path,
-        auth=_auth_with(forward_auth_url="http://auth.stream.example.org/outpost.goauthentik.io/auth/traefik"),
-    )
+    r = _run_preflight(tmp_path, auth=_auth_with(authentik_url="http://auth.authbox.org"))
     assert r.returncode != 0, r.stdout
     assert "https://" in r.stdout + r.stderr
 
 
-def test_preflight_fails_for_wrong_path(ansible_available, tmp_path):
-    r = _run_preflight(tmp_path, auth=_auth_with(forward_auth_url="https://auth.stream.example.org/"))
+@pytest.mark.parametrize("old", ["forward_auth_url", "cookie_domain"])
+def test_preflight_fails_for_old_keys(ansible_available, tmp_path, old):
+    r = _run_preflight(tmp_path, auth=_auth_with(**{old: "x.example.org"}))
     assert r.returncode != 0, r.stdout
-    assert "/outpost.goauthentik.io/auth/traefik" in r.stdout + r.stderr
-
-
-def test_preflight_fails_for_site_host_outside_cookie_domain(ansible_available, tmp_path):
-    r = _run_preflight(tmp_path, domain="mon.other.org", auth=AUTH)
-    assert r.returncode != 0, r.stdout
-    assert "cookie_domain" in r.stdout + r.stderr
+    assert f"auth.remote.{old}" in r.stdout + r.stderr

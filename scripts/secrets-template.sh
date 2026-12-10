@@ -51,6 +51,10 @@ authentik_bootstrap_password: ""
 authentik_bootstrap_token: ""
 authentik_oidc_grafana_secret: ""
 
+# --- Authentik outpost (only for auth.provider: authentik_remote) ---
+# Token of the proxy outpost created for this site on the central Authentik
+authentik_outpost_token: ""
+
 # --- Backup ---
 backup_restic_password: ""
 # Required when backup.target: kedge — restic repository URI

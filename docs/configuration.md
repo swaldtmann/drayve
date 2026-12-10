@@ -69,7 +69,7 @@ All templates and scripts read one derived variable, `drayve_hosts.<service>` (d
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `provider` | string | `basic` | `none` — no auth. `basic` — HTTP basic auth. `authelia` — full SSO with web portal. `authelia_remote` — no Authelia on this host, use the one of another drayve host (see below). `authentik` — enterprise SSO (planned). `authentik_remote` — no Authentik on this host, use a central Authentik on another host (see below) |
+| `provider` | string | `basic` | `none` — no auth. `basic` — HTTP basic auth. `authelia` — full SSO with web portal. `authelia_remote` — no Authelia on this host, use the one of another drayve host (see below). `authentik` — enterprise SSO (planned). `authentik_remote` — no Authentik on this host, own proxy outpost against a central Authentik on another host (see below) |
 | `lldap` | bool | `false` | Deploy LLDAP as user backend (authelia only) |
 | `lldap_base_dn` | string | `DC=drayve,DC=local` | LDAP base DN (authelia + lldap only) |
 | `ldap` | object | — | Authentik only: LDAP source. Keys: `host`, `port` (636 = LDAPS), `base_dn`, `bind_dn`, `start_tls`, `readonly`, `sync_interval`; layout (defaults for 389-DS): `user_dn` (`ou=people`), `group_dn` (`ou=groups`), `user_filter`, `group_filter`, `uniqueness_field` (`entryUUID`), `group_membership_field` (`member`), `user_mappings`, `group_name_attr` (`cn`), `tls_ca_name` (name of a CA keypair in Authentik; empty = server certificate not verified). The bind password comes from `ldap_bind_password` in `secrets.yml` |
@@ -81,9 +81,9 @@ All templates and scripts read one derived variable, `drayve_hosts.<service>` (d
 | `session_inactivity` | duration string | — | Authelia `session.inactivity`, e.g. `30m` (authelia only). Not set: Authelia default |
 | `session_expiration` | duration string | — | Authelia `session.expiration`, e.g. `8h` (authelia only). Not set: Authelia default |
 | `session_remember_me` | duration string or `-1` | — | Authelia `session.remember_me` (authelia only). The integer `-1`, unquoted, disables "remember me"; the string `"-1"` is refused (Authelia would not start or keep it on). Units: `y M w d h m s`, chainable (`1h30m`) |
-| `remote.forward_auth_url` | string | — | Full forward-auth endpoint of the other host's Authelia: `https://` and the path exactly `/api/authz/forward-auth` (a query is allowed). The portal root or `/api/health` is refused: they answer 200 and would let every request through. **Required** for `authelia_remote`. With `authentik_remote`: `https://` and the path exactly `/outpost.goauthentik.io/auth/traefik` (no query), **required** |
+| `remote.forward_auth_url` | string | — | Full forward-auth endpoint of the other host's Authelia: `https://` and the path exactly `/api/authz/forward-auth` (a query is allowed). The portal root or `/api/health` is refused: they answer 200 and would let every request through. **Required** for `authelia_remote`. Not used with `authentik_remote` (refused there) |
 | `remote.portal_url` | string | — | Portal URL of the other host's Authelia, `https://` only. **Required** for `authelia_remote`; used for the landing-page link. Optional with `authentik_remote` (link only; without it the landing page shows no auth card) |
-| `remote.cookie_domain` | string | — | `authentik_remote` only, **required**: the "Cookie domain" of the Authentik proxy provider (forward-auth domain mode), lower-case, at least two labels, no scheme/port/path/leading dot, e.g. `authbox.org`. `stack.domain` and the Traefik hosts (`hosts.traefik`, `hosts.grafana`, `hosts.landing`) must equal it or sit below it |
+| `remote.authentik_url` | string | — | `authentik_remote` only, **required**: `https://` origin of the central Authentik (host and optional port, no path), e.g. `https://auth.authbox.org`. The site's `authentik-outpost` container connects there. The keys `forward_auth_url` and `cookie_domain` of the first `authentik_remote` design are refused |
 
 #### Access control (`auth.access_control`)
 
@@ -197,60 +197,74 @@ Notes:
 
 #### One central Authentik for many sites (`authentik_remote`)
 
-`authentik_remote` puts the Traefik middleware `auth@file` on a site without Authentik
-against the forward-auth endpoint of a central Authentik on another host. No Authentik
-container, no outpost router and no Authentik secrets run on the site. The Authentik
-proxy provider runs in **forward-auth domain mode**: the session cookie is valid for a shared
-parent domain (`cookie_domain`), and login redirect and callback are served by the central
-Authentik host itself, so the site proxies no `/outpost.goauthentik.io/` path to the other
-host. (Authentik docs, [Create a proxy provider](https://docs.goauthentik.io/add-secure-apps/providers/proxy/create-proxy-provider/):
-"In Forward auth (domain level) mode, route each protected application to its upstream service
-and configure the reverse proxy to send authentication checks to the domain-level
-authentication URL.")
+`authentik_remote` protects a site without Authentik with the middleware `auth@file`, answered by
+a **proxy outpost of its own**: drayve deploys the container `authentik-outpost`
+(`ghcr.io/goauthentik/proxy`, tag = version of the central Authentik server) on the site's
+Traefik network. The outpost connects to the central Authentik (`AUTHENTIK_HOST`, token from the
+site's sops secrets) and fetches its provider configuration from there. The site needs no shared
+domain with the central Authentik: the session cookie is set for the protected app's own host, so
+buckbeak (`*.buckbeak.ewaldshof.de`) and genua (`*.authbox.de`) can use `auth.authbox.org`. This is
+the documented path for remote sites (Authentik docs, [Manual outpost deployment in Docker
+Compose](https://docs.goauthentik.io/add-secure-apps/outposts/manual-deploy-docker-compose/) and
+[Traefik](https://docs.goauthentik.io/add-secure-apps/providers/proxy/server_traefik/)).
 
-Site (`mon.authbox.org`):
+Site (`mon.example.org`):
 
 ```yaml
 stack:
-  domain: mon.authbox.org
+  domain: mon.example.org
 auth:
   provider: authentik_remote
   remote:
-    forward_auth_url: https://auth.authbox.org/outpost.goauthentik.io/auth/traefik
-    cookie_domain: authbox.org
+    authentik_url: https://auth.authbox.org   # central Authentik, https origin
     portal_url: https://auth.authbox.org      # optional, landing-page link
 ```
 
-Traefik calls `forward_auth_url` with `trustForwardHeader` and passes
-`X-authentik-username`, `X-authentik-groups`, `X-authentik-email` and `X-authentik-uid`
-to the protected service.
+Site secret (sops, see `make secrets-template`; **not generated**, the value comes from the central Authentik):
+
+```yaml
+authentik_outpost_token: "<token of the site's outpost>"
+```
+
+What drayve renders:
+
+- Compose service `authentik-outpost` (`AUTHENTIK_HOST` = `authentik_url`, `AUTHENTIK_INSECURE=false`,
+  `AUTHENTIK_TOKEN` from `.env`), no published ports. Image: `authentik_outpost_image` (default
+  `ghcr.io/goauthentik/proxy:2026.8.6`, pinned; **bump it together with the central Authentik**, the
+  outpost version must match the server).
+- Traefik middleware `auth@file`: forwardAuth against `http://authentik-outpost:9000/outpost.goauthentik.io/auth/traefik`
+  with `trustForwardHeader`; passes `X-authentik-username`, `X-authentik-groups`, `X-authentik-email`
+  and `X-authentik-uid` to the protected service. Client-sent `X-authentik-*` headers are stripped first.
+- Router `authentik-outpost` (priority 5000): `PathPrefix(/outpost.goauthentik.io/)` on every protected
+  host of the site (sub-hosts of `stack.domain`, the apex, and `hosts.traefik` / `hosts.landing` when
+  they sit elsewhere) goes to the outpost. This is the callback of the single-application mode.
 
 To set up on the central Authentik (not done by drayve):
 
-1. **Provider:** a *Proxy Provider* in mode **Forward auth (domain level)**, *Authentication URL*
-   `https://auth.authbox.org` (the Authentik host), *Cookie domain* the same value as
-   `remote.cookie_domain` on every site.
-2. **Application** that uses this provider, and a **binding** (group or user) that says who
-   may sign in. Domain mode cannot enforce different policies per protected host: everyone
-   allowed by the binding reaches every site below the cookie domain.
-3. **Outpost:** assign the application to a proxy outpost (the embedded one is enough). The
-   site's `forward_auth_url` host must serve that outpost.
+1. **Outpost:** *Applications → Outposts → Create*, type **Proxy**, integration **none / manual**
+   (no Docker or Kubernetes integration), one outpost per site. Copy its **token** (*Outpost
+   token*, shown via the outpost's "View deployment info") into the site's secrets as
+   `authentik_outpost_token`.
+2. **Per protected app** (each host: `traefik`, `landing`, `grafana`, every app behind `auth@file`):
+   a *Proxy Provider* in mode **Forward auth (single application)**, *External host* = the app
+   URL (e.g. `https://grafana.mon.example.org`), assigned to the site's outpost.
+3. **Application** that uses the provider, with a **policy binding** (group or user) that says who
+   may sign in. Single-application mode allows different policies per host.
 
 Notes:
 
-- Every host of the site must lie at or below `cookie_domain`, otherwise the cookie is not valid
-  there and every request loops through the login. `make validate` and the deploy preflight check
-  `stack.domain` and the `traefik`, `grafana` and `landing` hosts, and warn when the Authentik host itself
-  is outside the cookie domain (a browser rejects a cookie for a domain the setting host is not in).
-- The site's Traefik calls `forward_auth_url` over HTTPS from inside the container: public name, valid certificate.
+- The outpost fetches its configuration from the central Authentik, and the app's login redirect
+  goes to the central Authentik, so the site must reach `authentik_url` over HTTPS (public name,
+  valid certificate; `AUTHENTIK_INSECURE=false`).
 - Grafana on an `authentik_remote` host gets no OIDC login: it keeps its own login form and admin
-  account behind `auth@file` (as with `authelia_remote`).
-- Fail-closed like `authelia_remote`: when the central Authentik or the link is down, every router behind
-  `auth@file` is unreachable.
-- Log out on `https://<authentik host>/outpost.goauthentik.io/sign_out` (domain mode).
-- `make validate`, `deploy-check-fast` and `deploy.yml` abort when `forward_auth_url` or `cookie_domain` is missing,
-  when `forward_auth_url` is not `https://` or its path is not `/outpost.goauthentik.io/auth/traefik`,
-  when `cookie_domain` is malformed, or when a site host lies outside it.
+  account behind `auth@file` (as with `authelia_remote`). It needs its own proxy provider (step 2).
+- Fail-closed like `authelia_remote`: when the central Authentik, the outpost or the link is down,
+  every router behind `auth@file` is unreachable. A protected host without a provider on the
+  site's outpost is refused as well.
+- Log out on `https://<protected host>/outpost.goauthentik.io/sign_out`.
+- `make validate`, `deploy-check-fast` and `deploy.yml` abort when `authentik_url` is missing, is not
+  an `https://` origin (no path, query or fragment), or when the removed keys `forward_auth_url` /
+  `cookie_domain` are set. They do not check that `authentik_outpost_token` is set.
 
 #### Probing the login page (Blackbox exporter)
 
@@ -483,6 +497,7 @@ Every container image drayve deploys is pinned to exact versions, not to floatin
 | Authelia | `authelia/authelia:4.39.28` | `authelia_image` in `ansible/roles/auth/defaults/main.yml` and `ansible/roles/authelia/defaults/main.yml`; fallback in `ansible/templates/docker-compose.yml.j2` | `authelia` |
 | lldap | `lldap/lldap:v0.6.3` | `lldap_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2`; `molecule/authentik-ldap/molecule.yml` | `authentik-ldap` |
 | Authentik | `ghcr.io/goauthentik/server:2026.8.6` | `authentik_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2`; `molecule/authentik*/molecule.yml` | `authentik` |
+| Authentik proxy outpost (`authentik_remote`) | `ghcr.io/goauthentik/proxy:2026.8.6` | `authentik_outpost_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2`; same version as the central Authentik server | — |
 | Authentik Postgres | `postgres:16.15-alpine` | `authentik_pg_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2`; `molecule/authentik*/molecule.yml` | `authentik` |
 | Authentik Redis | `redis:7.4.11-alpine` | `authentik_redis_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2`; `molecule/authentik*/molecule.yml` | `authentik` |
 | Grafana | `grafana/grafana:12.4.12` | `grafana_image` in `ansible/inventory/group_vars/all/vars.yml` and every `molecule/*/molecule.yml` | `authelia` (login) |

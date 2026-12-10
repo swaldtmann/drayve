@@ -1,12 +1,15 @@
-# Site without its own Authentik: Traefik's auth@file forwards to a central Authentik on
-# another host (proxy provider in forward-auth domain mode, cookie domain authbox.org).
+# Site without its own Authentik: the site runs a proxy outpost container (authentik-outpost)
+# that connects to a central Authentik on another host; Traefik's auth@file asks that outpost.
+# Works for sites under any domain (no shared cookie domain needed).
 # See docs/configuration.md, "One central Authentik for many sites".
+# Secrets: authentik_outpost_token (token of the site's outpost on the central Authentik) in the
+# site's sops secrets, see `make secrets-template`.
 
 drayve_version: "0.1.0"
 
 stack:
   name: mon
-  domain: mon.authbox.org
+  domain: mon.example.org
   acme_email: ops@example.org
 
 provider:
@@ -15,8 +18,7 @@ provider:
 auth:
   provider: authentik_remote
   remote:
-    forward_auth_url: https://auth.authbox.org/outpost.goauthentik.io/auth/traefik
-    cookie_domain: authbox.org
+    authentik_url: https://auth.authbox.org
     portal_url: https://auth.authbox.org
 
 monitoring:

@@ -140,12 +140,12 @@
   when: auth_provider == "authentik"
   tags: [traefik, auth]
 
-# authentik_remote: the central Authentik of another host (auth.remote.forward_auth_url)
-# with a proxy provider in forward-auth domain mode (auth.remote.cookie_domain). Login and
-# callback run on the Authentik host itself, so this site needs no /outpost.goauthentik.io
-# route and no Authentik container. Same file name as the local authentik middleware: only one
-# of the two is ever active, and the file defines the middleware `auth` exactly once.
-# https://docs.goauthentik.io/add-secure-apps/providers/proxy/create-proxy-provider/
+# authentik_remote: the site runs its own proxy outpost (compose service `authentik-outpost`,
+# connected to the central Authentik by auth.remote.authentik_url); forwardAuth asks that outpost
+# and the outpost path is routed to it on every protected host (router `authentik-outpost`).
+# Same file name as the local authentik middleware: only one of the two is ever active, and the
+# file defines the middleware `auth` exactly once.
+# https://docs.goauthentik.io/add-secure-apps/providers/proxy/server_traefik/
 - name: Deploy forwardAuth middleware (authentik_remote)
   ansible.builtin.copy:
     dest: "{{ traefik_dynamic_dir }}/auth-authentik.yml"
@@ -174,7 +174,7 @@
                 X-authentik-meta-version: ""
           auth-forward:
             forwardAuth:
-              address: "{{ auth.remote.forward_auth_url }}"
+              address: http://authentik-outpost:9000/outpost.goauthentik.io/auth/traefik
               trustForwardHeader: true
               authResponseHeaders:
                 - X-authentik-username

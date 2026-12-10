@@ -167,14 +167,7 @@ def validate(config):
             )
 
     # access_control / users / remote: rules shared with the Ansible preflight
-    # authentik_remote also checks that the site's Traefik hosts sit below auth.remote.cookie_domain
-    # (landing resolves like ansible/vars/drayve_hosts.yml: hosts.landing, services.landing.domain, stack.domain).
-    site_hosts = [
-        effective_host("traefik"),
-        effective_host("grafana"),
-        hosts.get("landing") or get_nested(config, "services.landing.domain") or get_nested(config, "stack.domain"),
-    ]
-    auth_errors, auth_warnings = check_auth(auth, [h for h in site_hosts if h])
+    auth_errors, auth_warnings = check_auth(auth)
     errors.extend(auth_errors)
     warnings.extend(auth_warnings)
 

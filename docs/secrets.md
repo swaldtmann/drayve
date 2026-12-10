@@ -107,6 +107,7 @@ Do not store the backup next to your repo. Do not put it in the same cloud stora
 | `authentik_bootstrap_password` | Authentik | Initial admin password |
 | `authentik_bootstrap_token` | Authentik | API token for zero-touch bootstrap |
 | `authentik_oidc_grafana_secret` | Authentik | Grafana OIDC client secret |
+| `authentik_outpost_token` | Authentik (`authentik_remote`) | Token of the site's proxy outpost, created on the central Authentik. **Not generated** — you supply it |
 | `backup_restic_password` | Restic | Backup repository encryption |
 
 ### Authelia file-backend user hashes

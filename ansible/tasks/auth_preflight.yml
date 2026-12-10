@@ -17,9 +17,8 @@
 #       "Grafana deployed" mirrors roles/monitoring: monitoring_grafana, else
 #       monitoring.profile / monitoring_profile == full.
 #   auth.provider = authentik_remote
-#     - auth.remote.forward_auth_url (https, path exactly /outpost.goauthentik.io/auth/traefik)
-#       and auth.remote.cookie_domain are required; stack.domain and the traefik/grafana/landing
-#       hosts must sit at or below the cookie domain (see drayve_auth.py)
+#     - auth.remote.authentik_url (https:// origin of the central Authentik) is required;
+#       the removed domain-mode keys forward_auth_url / cookie_domain are refused (see drayve_auth.py)
 #   auth.access_control / auth.users / auth.remote (types, policy enum, default_policy
 #   required with rules, group existence in file mode, forward-auth path, ...)
 #     - see the last task and ansible/playbooks/filter_plugins/drayve_auth.py
@@ -128,16 +127,10 @@
 - name: Drayve auth preflight — access control, users and remote endpoint
   ansible.builtin.assert:
     that:
-      - (auth | default({})) | drayve_auth_errors(_auth_site_hosts) | length == 0
+      - (auth | default({})) | drayve_auth_errors | length == 0
     fail_msg: |-
       auth settings in stack.yaml are not accepted:
-        - {{ (auth | default({})) | drayve_auth_errors(_auth_site_hosts) | join('\n  - ') }}
-  vars:
-    # Traefik hosts of this site, checked against auth.remote.cookie_domain (authentik_remote)
-    _auth_site_hosts: >-
-      {{ [(drayve_hosts | default({})).traefik | default(''),
-          (drayve_hosts | default({})).grafana | default(''),
-          (drayve_hosts | default({})).landing | default('')] }}
+        - {{ (auth | default({})) | drayve_auth_errors | join('\n  - ') }}
   tags: [always]
 
 # security.trusted_proxies ends up in Traefik's forwardedHeaders.trustedIPs; a
@@ -155,10 +148,5 @@
 - name: Drayve auth preflight — warnings for access control and remote endpoint
   ansible.builtin.debug:
     msg: "WARNING: {{ item }}"
-  loop: "{{ (auth | default({})) | drayve_auth_warnings(_auth_site_hosts) }}"
-  vars:
-    _auth_site_hosts: >-
-      {{ [(drayve_hosts | default({})).traefik | default(''),
-          (drayve_hosts | default({})).grafana | default(''),
-          (drayve_hosts | default({})).landing | default('')] }}
+  loop: "{{ (auth | default({})) | drayve_auth_warnings }}"
   tags: [always]
