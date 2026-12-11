@@ -9,13 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-11
+
 ### Fixed
 - Molecule (Incus) create: on a prebaked image (`DRAYVE_MOLECULE_IMAGE_PREBAKED=1`, set by the gate workflows for `u24c-base`) cloud-init no longer runs `package_update`/`packages`, so test VMs make no apt request at boot; stock images behave as before. A failing `cloud-init status --wait` now prints `cloud-init status --long` and the log tails before the job fails.
 - authentik / authentik_remote: the header strip `auth-strip-authentik-headers` now also clears the underscore form of every `X-authentik-*` header (`X_authentik_username`, ...). Go keeps these as separate headers, so a client could forge identity headers towards WSGI/CGI backends, which treat `-` and `_` alike.
-- authentik: the `authentik-outpost` Traefik router used the Traefik v2 `HostRegexp(\`{subdomain:...}.<domain>\`)` form, which v3 reads as a literal Go regex and never matches, so `/outpost.goauthentik.io/` (sign-out, callback, ping) fell through to the forwardAuth middleware (302 instead of 204). The rule is now v3 syntax (anchored, escaped regex), also covers the apex host (landing), and the router has an explicit `priority=5000`.
 
 ### Added
 - `auth.provider: authentik_remote`: a site without its own Authentik runs a proxy outpost container (`authentik-outpost`, `ghcr.io/goauthentik/proxy`, tag pinned to the central server version, `authentik_outpost_image`) that connects to a central Authentik on another host (`auth.remote.authentik_url`, https origin; token = sops secret `authentik_outpost_token`, env `AUTHENTIK_OUTPOST_TOKEN`). `auth@file` is a forwardAuth against that outpost, and a router `authentik-outpost` (priority 5000) sends `/outpost.goauthentik.io/` on every protected host to it (single-application mode). Works for sites under other domains than the central Authentik; no cookie domain. Optional `auth.remote.portal_url` for the landing page. `make validate` and the deploy preflight check `authentik_url` (https origin) and refuse the removed keys `forward_auth_url` / `cookie_domain`. Local `authentik`, `authelia` and `authelia_remote` unchanged. The secrets role aborts the deploy early when `authentik_outpost_token` is missing or empty. New example `examples/stack-authentik-remote.yaml`.
+
+### Security
+- Authentik forwardAuth (`authentik` and `authentik_remote`): `X-authentik-*` request headers sent by a client are removed before the `auth` middleware runs (`auth` is now a chain of a strip `headers` middleware and `auth-forward`; router labels unchanged). Previously a client could pass identity headers that Authentik does not overwrite (e.g. `X-authentik-entitlements`, or any name outside `authResponseHeaders`) through to the app. Authelia, basic and none unchanged.
+
+## [0.14.0] - 2026-12-09
+
+### Fixed
+- authentik: the `authentik-outpost` Traefik router used the Traefik v2 `HostRegexp(\`{subdomain:...}.<domain>\`)` form, which v3 reads as a literal Go regex and never matches, so `/outpost.goauthentik.io/` (sign-out, callback, ping) fell through to the forwardAuth middleware (302 instead of 204). The rule is now v3 syntax (anchored, escaped regex), also covers the apex host (landing), and the router has an explicit `priority=5000`.
+
+### Added
 - docker role: optional `docker_registry_hosts` (`{registry: mirror-url}`) writes `/etc/docker/certs.d/<registry>/hosts.toml` (containerd hosts format, mirror first, origin as fallback) for registries other than Docker Hub. Empty by default: no change.
 - Molecule base config: `DRAYVE_MOLECULE_GHCR_MIRROR` feeds `docker_registry_hosts` (`ghcr.io`) for every scenario.
 - `release-gate-matrix.yml`: `workflow_dispatch` with input `groups` (`all`/`g1`/`g2`) to re-run a single matrix group; tag-push still runs both.
@@ -25,7 +36,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Release-gate workflows use the persistent CI-host pull-through caches (`10.250.0.1:5000` Docker Hub, `:5001` ghcr.io) instead of the in-VM cache.
 
 ### Security
-- Authentik forwardAuth (`authentik` and `authentik_remote`): `X-authentik-*` request headers sent by a client are removed before the `auth` middleware runs (`auth` is now a chain of a strip `headers` middleware and `auth-forward`; router labels unchanged). Previously a client could pass identity headers that Authentik does not overwrite (e.g. `X-authentik-entitlements`, or any name outside `authResponseHeaders`) through to the app. Authelia, basic and none unchanged.
 - Grafana `/metrics` is no longer reachable from outside through Traefik. With `auth_provider: authentik` the Grafana router has no forward-auth middleware, so the unauthenticated Prometheus endpoint was public. A dedicated `grafana-metrics` router (`PathPrefix(`/metrics`)`, priority 1000) now answers 403 to every client except loopback, in all auth modes. `/api/health` is unchanged.
 - Grafana with `auth_provider: authentik` no longer sets `GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP=true` (Grafana default: false). Authentik e-mail addresses are unverified and user-editable, so the flag allowed taking over an existing Grafana account by setting a foreign e-mail. Logins are matched by the OAuth identity; an existing local Grafana user that was never linked via OIDC is no longer linked by e-mail. The Authelia block is unchanged.
 - Authentik: admins (superuser or member of `auth.admin_group`) without a second factor must set up TOTP at their next login instead of getting in with the password alone. The bootstrap adds its own authenticator-validate stage (`not_configured_action: configure`, own TOTP setup stage) to `default-authentication-flow`, bound by a policy that matches only admins without a device; other users and the blueprint-managed default stages are untouched, so authentik updates do not reset it. See `docs/configuration.md`.
