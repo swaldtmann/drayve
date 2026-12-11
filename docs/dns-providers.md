@@ -92,7 +92,7 @@ Hetzner retired the legacy DNS API (`dns.hetzner.com/api/v1`) in favor of the
 Hetzner Cloud DNS API (`api.hetzner.cloud/v1/zones`, GA 2025-11-10). lego
 added support for the new API + `HETZNER_API_TOKEN` in
 [PR #2663](https://github.com/go-acme/lego/pull/2663), merged 2025-10-14,
-released in **lego v4.27**. Drayve pins `traefik_image: traefik:v3.7.19`, which
+released in **lego v4.27**. Drayve pins `traefik_image: traefik:v3.7.22`, which
 bundles **lego v5.6.0** — well past v4.27, still reads `HETZNER_API_TOKEN` — and the `hetzner` env-var default
 above is already `HETZNER_API_TOKEN` (not the deprecated `HETZNER_API_KEY`).
 **No fix needed here**; this was a live risk at ticket-creation time

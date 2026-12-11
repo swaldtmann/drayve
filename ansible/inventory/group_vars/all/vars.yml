@@ -73,7 +73,7 @@ monitoring_profile: full
 crowdsec_enabled: true
 
 # === Monitoring images (pinned) ===
-node_exporter_image: prom/node-exporter:v1.12.1
+node_exporter_image: prom/node-exporter:v1.13.1
 cadvisor_image: ghcr.io/google/cadvisor:0.60.6
 loki_image: grafana/loki:3.7.9
 alloy_image: grafana/alloy:v1.21.3
@@ -87,10 +87,11 @@ prometheus_image: prom/prometheus:v3.15.1
 
 # === Auth images (pinned) ===
 # lldap v0.6.3 = what `lldap/lldap:stable` pointed to on 2026-10-12 (same digest
-# sha256:2a8454b668c1..., Docker Hub API
-# https://hub.docker.com/v2/repositories/lldap/lldap/tags/v0.6.3). Keep the
+# sha256:2a8454b668c1..., Docker Hub API); bumped to v0.6.4 on 2026-12-11 (digest
+# sha256:e788c81d3533c9af927d0ec077103f36c298b542223366da965d39ad3af89703,
+# https://hub.docker.com/v2/repositories/lldap/lldap/tags/v0.6.4). Keep the
 # compose fallback in ansible/templates/docker-compose.yml.j2 in sync.
-lldap_image: lldap/lldap:v0.6.3
+lldap_image: lldap/lldap:v0.6.4
 
 # === Authentik (pinned) ===
 authentik_image: ghcr.io/goauthentik/server:2026.8.6
@@ -101,7 +102,7 @@ authentik_outpost_image: ghcr.io/goauthentik/proxy:2026.8.6
 # A Postgres major change needs a data migration, it is not a plain bump.
 # Both = what `postgres:16-alpine` / `redis:7-alpine` pointed to on 2026-10-12
 # (same digests, Docker Hub API https://hub.docker.com/v2/repositories/library/<name>/tags/<tag>).
-authentik_pg_image: postgres:16.15-alpine
+authentik_pg_image: postgres:16.16-alpine
 authentik_redis_image: redis:7.4.11-alpine
 
 # === Other framework images (pinned) ===
@@ -113,8 +114,8 @@ authentik_redis_image: redis:7.4.11-alpine
 # crowdsecurity/crowdsec:latest -> v1.8.1 -> v1.8.2 (index digest sha256:65b74942f7e7ed5c60fde4ac15fc4ba715904c398c8b16dd451f4907d90347d4 on 2026-11-15,
 # Docker Hub API; linux/amd64 + linux/arm64)
 crowdsec_image: crowdsecurity/crowdsec:v1.8.2
-# nginx:alpine -> 1.31.6-alpine
-landing_image: nginx:1.31.6-alpine
+# nginx:alpine -> 1.31.6-alpine -> 1.31.11-alpine
+landing_image: nginx:1.31.11-alpine
 
 # === Memory limits ===
 mem_traefik: 256m

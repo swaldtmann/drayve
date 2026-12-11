@@ -21,7 +21,7 @@ name: drayve
 {% set _grafana_authelia_oidc = auth_provider == 'authelia' and (monitoring_services.grafana | default(false) | bool) %}
 services:
   traefik:
-    image: {{ traefik_image | default('traefik:v3.7.19') }}
+    image: {{ traefik_image | default('traefik:v3.7.22') }}
     container_name: traefik
     restart: unless-stopped
     mem_limit: {{ mem_traefik }}
@@ -97,7 +97,7 @@ services:
 
 {% if auth_lldap | default(false) | bool %}
   lldap:
-    image: {{ lldap_image | default('lldap/lldap:v0.6.3') }}
+    image: {{ lldap_image | default('lldap/lldap:v0.6.4') }}
     container_name: lldap
     restart: unless-stopped
     mem_limit: {{ mem_lldap }}
@@ -173,7 +173,7 @@ services:
 
 {% if auth_provider == 'authentik' %}
   authentik-db:
-    image: {{ authentik_pg_image | default('postgres:16.15-alpine') }}
+    image: {{ authentik_pg_image | default('postgres:16.16-alpine') }}
     container_name: authentik-db
     restart: unless-stopped
     mem_limit: {{ mem_authentik_pg }}
@@ -298,7 +298,7 @@ services:
 {% if landing_enabled | default(true) %}
   # === Landing page ===
   landing:
-    image: {{ landing_image | default('nginx:1.31.6-alpine') }}
+    image: {{ landing_image | default('nginx:1.31.11-alpine') }}
     container_name: landing
     restart: unless-stopped
     volumes:
