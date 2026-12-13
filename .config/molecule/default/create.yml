@@ -134,7 +134,26 @@
       block:
         - name: Wait for cloud-init status
           ansible.builtin.command:
-            argv: [incus, exec, "{{ item.incus_name }}", --, cloud-init, status, --wait]
+            # The Incus agent connection can drop right after the agent probe
+            # succeeded (rc 255, "Failed to connect to the agent"); only that is
+            # retried, up to 3 times. rc 1 (cloud-init status: error) is a real
+            # failure and passes straight through. The loop sits in the shell
+            # because Ansible's until/retries do not combine with async polling.
+            argv:
+              - sh
+              - -c
+              - |
+                n=0
+                while :; do
+                  incus exec "$1" -- cloud-init status --wait
+                  rc=$?
+                  if [ "$rc" -ne 255 ] || [ "$n" -ge 3 ]; then exit "$rc"; fi
+                  n=$((n + 1))
+                  echo "agent connection lost (rc 255), retry $n/3"
+                  sleep 10
+                done
+              - sh
+              - "{{ item.incus_name }}"
           loop: "{{ instance_plan }}"
           register: cloud_init
           # rc 2 = "done, recoverable errors" (e.g. a failed optional module)
@@ -142,9 +161,20 @@
           changed_when: false
           async: 600
           poll: 5
+      always:
+        # Make agent-drop retries countable in the job log
+        - name: Report cloud-init agent retries
+          ansible.builtin.debug:
+            msg: "{{ item.item.incus_name }}: {{ item.stdout_lines | select('search', 'agent connection lost') | join('; ') }}"
+          loop: "{{ cloud_init.results | default([]) }}"
+          loop_control:
+            label: "{{ item.item.incus_name }}"
+          when: "'agent connection lost' in (item.stdout | default(''))"
+          no_log: false
       rescue:
         # The VM is destroyed right after a failed create, so its logs must reach
-        # the job log now. No retry: the cause is what we want to see.
+        # the job log now. Only an rc 255 agent drop is retried (see above); a
+        # real cloud-init error is not, its cause is what we want to see.
         - name: Collect cloud-init diagnostics
           ansible.builtin.command:
             argv:

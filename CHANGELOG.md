@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Molecule (Incus) create: `cloud-init status --wait` is retried up to 3 times (10 s apart) when the Incus agent connection drops (rc 255); each retry logs `agent connection lost (rc 255), retry n/3`. A real cloud-init failure (rc 1, `status: error`) is not retried and still prints the diagnostics.
+
 ### Security
 - Default image pins raised for security fixes: Traefik v3.7.19 -> v3.7.22, lldap v0.6.3 -> v0.6.4, nginx (landing page) 1.31.6-alpine -> 1.31.11-alpine, Authentik Postgres 16.15-alpine -> 16.16-alpine, node-exporter v1.12.1 -> v1.13.1. lldap v0.6.4 is a security release with changed defaults: HTTP and LDAP now bind to `::`, LDAP equality filters on list attributes return `UnwillingToPerform`, and new user/group attributes with the same name must share one type. drayve sets no bind address and creates no custom attributes; run the `authelia` and `authentik-ldap` scenarios before relying on it.
 

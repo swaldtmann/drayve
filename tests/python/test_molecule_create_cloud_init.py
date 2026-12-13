@@ -8,6 +8,8 @@ environment with ``lookup`` replaced by an env reader.
 
 from __future__ import annotations
 
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -96,8 +98,64 @@ def test_wait_for_cloud_init_dumps_logs_before_failing():
     # output must survive molecule's no_log, and the last step still fails
     assert any(t.get("no_log") is False for t in rescue)
     assert "ansible.builtin.fail" in rescue[-1]
-    # no retry mechanism
+    # no Ansible-level retry (until/retries do not combine with async polling);
+    # the agent-drop retry lives in the wrapper script, see below
     assert "retries" not in yaml.dump(wait["block"])
+
+
+def _run_wait_script(tmp_path, rcs):
+    """Run the real wrapper argv with a fake ``incus`` returning ``rcs`` in order."""
+    argv = _task("Wait for cloud-init status")["ansible.builtin.command"]["argv"]
+    assert argv[:2] == ["sh", "-c"], argv
+    argv = [a.replace("{{ item.incus_name }}", "vm1") for a in argv]
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    calls = tmp_path / "calls"
+    (bindir / "incus").write_text(
+        "#!/bin/sh\n"
+        f'echo "$*" >> {calls}\n'
+        f'n=$(wc -l < {calls})\n'
+        f'set -- {" ".join(str(r) for r in rcs)}\n'
+        'if [ "$n" -le "$#" ]; then shift $((n - 1)); exit "$1"; fi\n'
+        'exit 0\n'
+    )
+    (bindir / "sleep").write_text("#!/bin/sh\nexit 0\n")
+    for f in bindir.iterdir():
+        f.chmod(0o755)
+    env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}"}
+    r = subprocess.run(argv, env=env, capture_output=True, text=True)
+    return r, len(calls.read_text().splitlines())
+
+
+@pytest.mark.parametrize("rc", [0, 2])
+def test_wait_ok_codes_pass_through_without_retry(tmp_path, rc):
+    r, n = _run_wait_script(tmp_path, [rc])
+    assert (r.returncode, n) == (rc, 1)
+    assert "retry" not in r.stdout
+
+
+def test_wait_rc1_status_error_is_not_retried(tmp_path):
+    r, n = _run_wait_script(tmp_path, [1, 0])
+    assert (r.returncode, n) == (1, 1)
+    assert "retry" not in r.stdout
+
+
+def test_wait_rc255_retries_then_succeeds(tmp_path):
+    r, n = _run_wait_script(tmp_path, [255, 255, 0])
+    assert (r.returncode, n) == (0, 3)
+    assert "agent connection lost (rc 255), retry 1/3" in r.stdout
+    assert "agent connection lost (rc 255), retry 2/3" in r.stdout
+
+
+def test_wait_rc255_gives_up_after_three_retries(tmp_path):
+    r, n = _run_wait_script(tmp_path, [255] * 10)
+    assert (r.returncode, n) == (255, 4)
+    assert "retry 3/3" in r.stdout and "retry 4/3" not in r.stdout
+
+
+def test_wait_rc255_then_real_error_keeps_error_rc(tmp_path):
+    r, n = _run_wait_script(tmp_path, [255, 1])
+    assert (r.returncode, n) == (1, 2)
 
 
 @pytest.mark.parametrize("name", ["release-gate-matrix.yml", "release-gate-single.yml"])
