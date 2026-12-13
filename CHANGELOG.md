@@ -9,7 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-13
+
 ### Fixed
+- Release gate: when a scenario fails in molecule `create` (test VM did not come up), the gate restarts that scenario once and marks it `RETRY-INFRA` in the log; failures in `converge`/`verify` still fail at once. On a `create` failure the gate saves `incus console --show-log` and `incus info` of the VM to the job log.
 - Molecule (Incus) create: `cloud-init status --wait` is retried up to 3 times (10 s apart) when the Incus agent connection drops (rc 255); each retry logs `agent connection lost (rc 255), retry n/3`. A real cloud-init failure (rc 1, `status: error`) is not retried and still prints the diagnostics.
 
 ### Security
