@@ -60,6 +60,9 @@ jobs:
       # ghcr.io has no dockerd mirror setting; the docker role writes a containerd hosts.toml
       # (docker_registry_hosts) that sends ghcr.io pulls here first, origin as fallback.
       DRAYVE_MOLECULE_GHCR_MIRROR: http://10.250.0.1:5001
+      # A failed create saves the VM console log + `incus info` here (and prints them
+      # into the job log) before the VM is deleted; scripts/incus-collect-diag.sh.
+      DRAYVE_MOLECULE_DIAG_DIR: /tmp/ci-drayve-diag-${{ github.run_id }}-${{ matrix.name }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -108,6 +111,8 @@ jobs:
         if: env.GATE_RUN == 'true'
         # Full test_sequence (create+converge+idempotence+verify+destroy). A red
         # scenario does not stop the rest; the step fails at the end if any failed.
+        # scripts/molecule-gate-scenario.sh restarts a scenario ONCE if it failed in
+        # `create` (marked RETRY-INFRA in the log); other phases stay red at once.
         # No safety-destroy step: the inner Incus VMs die with the runner VM,
         # which is reset to its clean snapshot after the job.
         run: |
@@ -118,7 +123,7 @@ jobs:
             # basic = fresh install of common + docker on the stock image; the others start
             # from the base image with those packages already in place.
             if [ "$s" = basic ]; then image=u24c; prebaked=; else image=u24c-base; prebaked=1; fi
-            DRAYVE_MOLECULE_INCUS_IMAGE="$image" DRAYVE_MOLECULE_IMAGE_PREBAKED="$prebaked" molecule test -s "$s" || failed="$failed $s"
+            DRAYVE_MOLECULE_INCUS_IMAGE="$image" DRAYVE_MOLECULE_IMAGE_PREBAKED="$prebaked" scripts/molecule-gate-scenario.sh "$s" || failed="$failed $s"
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then

@@ -99,181 +99,213 @@
         dest: "{{ molecule_instance_config }}"
         mode: "0600"
 
-    - name: Launch VM(s)
-      ansible.builtin.command:
-        argv:
-          - incus
-          - launch
-          - "{{ incus_image }}"
-          - "{{ item.incus_name }}"
-          - --vm
-          - --config
-          - "limits.cpu={{ item.cpus | default(default_cpus) }}"
-          - --config
-          - "limits.memory={{ item.memory | default(default_memory) }}"
-          - --config
-          - "user.drayve_molecule_ns={{ item.namespace }}"
-          - --config
-          - "cloud-init.user-data={{ user_data }}"
-          - --device
-          - "root,size={{ item.disk | default(default_disk) }}"
-      loop: "{{ instance_plan }}"
-      changed_when: true
-
-    - name: Wait for the Incus agent
-      ansible.builtin.command:
-        argv: [incus, exec, "{{ item.incus_name }}", --, "true"]
-      loop: "{{ instance_plan }}"
-      register: agent_probe
-      until: agent_probe.rc == 0
-      retries: 60
-      delay: 5
-      changed_when: false
-
-    - name: Wait for cloud-init to finish
+    # Everything from the launch on sits in one block so that ANY failure of create
+    # (agent, cloud-init, IPv4, SSH) first saves the VM console log + instance info:
+    # the VM is deleted right afterwards and its console log is the only trace of
+    # why the Incus agent connection dropped.
+    - name: Start the VM(s) and wait until they are reachable
       block:
-        - name: Wait for cloud-init status
-          ansible.builtin.command:
-            # The Incus agent connection can drop right after the agent probe
-            # succeeded (rc 255, "Failed to connect to the agent"); only that is
-            # retried, up to 3 times. rc 1 (cloud-init status: error) is a real
-            # failure and passes straight through. The loop sits in the shell
-            # because Ansible's until/retries do not combine with async polling.
-            argv:
-              - sh
-              - -c
-              - |
-                n=0
-                while :; do
-                  incus exec "$1" -- cloud-init status --wait
-                  rc=$?
-                  if [ "$rc" -ne 255 ] || [ "$n" -ge 3 ]; then exit "$rc"; fi
-                  n=$((n + 1))
-                  echo "agent connection lost (rc 255), retry $n/3"
-                  sleep 10
-                done
-              - sh
-              - "{{ item.incus_name }}"
-          loop: "{{ instance_plan }}"
-          register: cloud_init
-          # rc 2 = "done, recoverable errors" (e.g. a failed optional module)
-          failed_when: cloud_init.rc not in [0, 2]
-          changed_when: false
-          async: 600
-          poll: 5
-      always:
-        # Make agent-drop retries countable in the job log
-        - name: Report cloud-init agent retries
-          ansible.builtin.debug:
-            msg: "{{ item.item.incus_name }}: {{ item.stdout_lines | select('search', 'agent connection lost') | join('; ') }}"
-          loop: "{{ cloud_init.results | default([]) }}"
-          loop_control:
-            label: "{{ item.item.incus_name }}"
-          when: "'agent connection lost' in (item.stdout | default(''))"
-          no_log: false
-      rescue:
-        # The VM is destroyed right after a failed create, so its logs must reach
-        # the job log now. Only an rc 255 agent drop is retried (see above); a
-        # real cloud-init error is not, its cause is what we want to see.
-        - name: Collect cloud-init diagnostics
+        - name: Launch VM(s)
           ansible.builtin.command:
             argv:
               - incus
-              - exec
+              - launch
+              - "{{ incus_image }}"
               - "{{ item.incus_name }}"
-              - --
-              - sh
-              - -c
-              - >-
-                cloud-init status --long 2>&1;
-                echo "--- /var/log/cloud-init.log (tail 60)";
-                tail -n 60 /var/log/cloud-init.log 2>&1;
-                echo "--- /var/log/cloud-init-output.log (tail 40)";
-                tail -n 40 /var/log/cloud-init-output.log 2>&1;
-                true
+              - --vm
+              - --config
+              - "limits.cpu={{ item.cpus | default(default_cpus) }}"
+              - --config
+              - "limits.memory={{ item.memory | default(default_memory) }}"
+              - --config
+              - "user.drayve_molecule_ns={{ item.namespace }}"
+              - --config
+              - "cloud-init.user-data={{ user_data }}"
+              - --device
+              - "root,size={{ item.disk | default(default_disk) }}"
           loop: "{{ instance_plan }}"
-          register: cloud_init_diag
+          changed_when: true
+
+        - name: Wait for the Incus agent
+          ansible.builtin.command:
+            argv: [incus, exec, "{{ item.incus_name }}", --, "true"]
+          loop: "{{ instance_plan }}"
+          register: agent_probe
+          until: agent_probe.rc == 0
+          retries: 60
+          delay: 5
+          changed_when: false
+
+        - name: Wait for cloud-init to finish
+          block:
+            - name: Wait for cloud-init status
+              ansible.builtin.command:
+                # The Incus agent connection can drop right after the agent probe
+                # succeeded (rc 255, "Failed to connect to the agent"); only that is
+                # retried, up to 3 times. rc 1 (cloud-init status: error) is a real
+                # failure and passes straight through. The loop sits in the shell
+                # because Ansible's until/retries do not combine with async polling.
+                argv:
+                  - sh
+                  - -c
+                  - |
+                    n=0
+                    while :; do
+                      incus exec "$1" -- cloud-init status --wait
+                      rc=$?
+                      if [ "$rc" -ne 255 ] || [ "$n" -ge 3 ]; then exit "$rc"; fi
+                      n=$((n + 1))
+                      echo "agent connection lost (rc 255), retry $n/3"
+                      sleep 10
+                    done
+                  - sh
+                  - "{{ item.incus_name }}"
+              loop: "{{ instance_plan }}"
+              register: cloud_init
+              # rc 2 = "done, recoverable errors" (e.g. a failed optional module)
+              failed_when: cloud_init.rc not in [0, 2]
+              changed_when: false
+              async: 600
+              poll: 5
+          always:
+            # Make agent-drop retries countable in the job log
+            - name: Report cloud-init agent retries
+              ansible.builtin.debug:
+                msg: "{{ item.item.incus_name }}: {{ item.stdout_lines | select('search', 'agent connection lost') | join('; ') }}"
+              loop: "{{ cloud_init.results | default([]) }}"
+              loop_control:
+                label: "{{ item.item.incus_name }}"
+              when: "'agent connection lost' in (item.stdout | default(''))"
+              no_log: false
+          rescue:
+            # The VM is destroyed right after a failed create, so its logs must reach
+            # the job log now. Only an rc 255 agent drop is retried (see above); a
+            # real cloud-init error is not, its cause is what we want to see.
+            - name: Collect cloud-init diagnostics
+              ansible.builtin.command:
+                argv:
+                  - incus
+                  - exec
+                  - "{{ item.incus_name }}"
+                  - --
+                  - sh
+                  - -c
+                  - >-
+                    cloud-init status --long 2>&1;
+                    echo "--- /var/log/cloud-init.log (tail 60)";
+                    tail -n 60 /var/log/cloud-init.log 2>&1;
+                    echo "--- /var/log/cloud-init-output.log (tail 40)";
+                    tail -n 40 /var/log/cloud-init-output.log 2>&1;
+                    true
+              loop: "{{ instance_plan }}"
+              register: cloud_init_diag
+              changed_when: false
+              failed_when: false
+              # molecule sets no_log on the play; these logs hold no secrets
+              no_log: false
+
+            - name: Show cloud-init diagnostics
+              ansible.builtin.debug:
+                msg: "{{ item.item.incus_name }}:\n{{ item.stdout | default('') }}{{ item.stderr | default('') }}"
+              loop: "{{ cloud_init_diag.results }}"
+              loop_control:
+                label: "{{ item.item.incus_name }}"
+              no_log: false
+
+            - name: Fail after cloud-init diagnostics
+              ansible.builtin.fail:
+                msg: cloud-init did not finish cleanly (diagnostics above)
+
+        - name: Wait for a global IPv4 address
+          ansible.builtin.command:
+            argv: [incus, exec, "{{ item.incus_name }}", --, ip, -j, -4, addr, show, scope, global]
+          loop: "{{ instance_plan }}"
+          register: addr_probe
+          until: addr_probe.rc == 0 and (addr_probe.stdout | from_json | length) > 0
+          retries: 30
+          delay: 2
+          changed_when: false
+
+        - name: Populate instance config
+          ansible.builtin.set_fact:
+            instance_conf: >-
+              {{ (instance_conf | default([])) + [{
+                'instance': item.item.name,
+                'address': (item.stdout | from_json)[0].addr_info[0].local,
+                'user': ssh_user,
+                'port': ssh_port,
+                'identity_file': ssh_key_path,
+                'incus_name': item.item.incus_name,
+                'namespace': item.item.namespace,
+              }] }}
+          loop: "{{ addr_probe.results }}"
+
+        - name: Dump instance config
+          ansible.builtin.copy:
+            content: |
+              # Molecule managed
+
+              {{ instance_conf | to_yaml }}
+            dest: "{{ molecule_instance_config }}"
+            mode: "0600"
+
+        - name: Wait for SSH banner
+          ansible.builtin.wait_for:
+            host: "{{ item.address }}"
+            port: "{{ item.port }}"
+            search_regex: SSH
+            timeout: 120
+          loop: "{{ instance_conf }}"
+
+        - name: Check key login as root
+          ansible.builtin.command:
+            argv:
+              - ssh
+              - -i
+              - "{{ item.identity_file }}"
+              - -p
+              - "{{ item.port }}"
+              - -o
+              - BatchMode=yes
+              - -o
+              - IdentitiesOnly=yes
+              - -o
+              - StrictHostKeyChecking=no
+              - -o
+              - UserKnownHostsFile=/dev/null
+              - -o
+              - LogLevel=ERROR
+              - "{{ item.user }}@{{ item.address }}"
+              - "true"
+          loop: "{{ instance_conf }}"
+          register: ssh_probe
+          until: ssh_probe.rc == 0
+          retries: 10
+          delay: 3
+          changed_when: false
+      rescue:
+        - name: Save console log and instance info of the VM(s)
+          ansible.builtin.command:
+            argv:
+              - "{{ playbook_dir }}/../../../scripts/incus-collect-diag.sh"
+              - "{{ item.incus_name }}"
+          loop: "{{ instance_plan }}"
+          register: vm_diag
+          environment:
+            DRAYVE_MOLECULE_DIAG_DIR: "{{ lookup('ansible.builtin.env', 'DRAYVE_MOLECULE_DIAG_DIR') | default('', true) }}"
           changed_when: false
           failed_when: false
           # molecule sets no_log on the play; these logs hold no secrets
           no_log: false
 
-        - name: Show cloud-init diagnostics
+        - name: Show console log and instance info
           ansible.builtin.debug:
-            msg: "{{ item.item.incus_name }}:\n{{ item.stdout | default('') }}{{ item.stderr | default('') }}"
-          loop: "{{ cloud_init_diag.results }}"
+            msg: "{{ item.stdout | default('') }}{{ item.stderr | default('') }}"
+          loop: "{{ vm_diag.results | default([]) }}"
           loop_control:
-            label: "{{ item.item.incus_name }}"
+            label: "{{ item.item.incus_name | default('') }}"
           no_log: false
 
-        - name: Fail after cloud-init diagnostics
+        - name: Fail after saving the VM diagnostics
           ansible.builtin.fail:
-            msg: cloud-init did not finish cleanly (diagnostics above)
-
-    - name: Wait for a global IPv4 address
-      ansible.builtin.command:
-        argv: [incus, exec, "{{ item.incus_name }}", --, ip, -j, -4, addr, show, scope, global]
-      loop: "{{ instance_plan }}"
-      register: addr_probe
-      until: addr_probe.rc == 0 and (addr_probe.stdout | from_json | length) > 0
-      retries: 30
-      delay: 2
-      changed_when: false
-
-    - name: Populate instance config
-      ansible.builtin.set_fact:
-        instance_conf: >-
-          {{ (instance_conf | default([])) + [{
-            'instance': item.item.name,
-            'address': (item.stdout | from_json)[0].addr_info[0].local,
-            'user': ssh_user,
-            'port': ssh_port,
-            'identity_file': ssh_key_path,
-            'incus_name': item.item.incus_name,
-            'namespace': item.item.namespace,
-          }] }}
-      loop: "{{ addr_probe.results }}"
-
-    - name: Dump instance config
-      ansible.builtin.copy:
-        content: |
-          # Molecule managed
-
-          {{ instance_conf | to_yaml }}
-        dest: "{{ molecule_instance_config }}"
-        mode: "0600"
-
-    - name: Wait for SSH banner
-      ansible.builtin.wait_for:
-        host: "{{ item.address }}"
-        port: "{{ item.port }}"
-        search_regex: SSH
-        timeout: 120
-      loop: "{{ instance_conf }}"
-
-    - name: Check key login as root
-      ansible.builtin.command:
-        argv:
-          - ssh
-          - -i
-          - "{{ item.identity_file }}"
-          - -p
-          - "{{ item.port }}"
-          - -o
-          - BatchMode=yes
-          - -o
-          - IdentitiesOnly=yes
-          - -o
-          - StrictHostKeyChecking=no
-          - -o
-          - UserKnownHostsFile=/dev/null
-          - -o
-          - LogLevel=ERROR
-          - "{{ item.user }}@{{ item.address }}"
-          - "true"
-      loop: "{{ instance_conf }}"
-      register: ssh_probe
-      until: ssh_probe.rc == 0
-      retries: 10
-      delay: 3
-      changed_when: false
+            msg: "create failed in task '{{ ansible_failed_task.name | default('?') }}' (console log and instance info above)"
