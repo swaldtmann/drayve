@@ -138,3 +138,68 @@ teardown() {
     run grep -nE '^PROD_SNAPSHOT[[:space:]]*\?=[[:space:]]*$' "${DRAYVE_ROOT}/ansible/consumer.mk"
     [ "$status" -eq 0 ]
 }
+
+# site-clean: deploy-prod refuses a dirty site repo (tracked changes only).
+# The fixture Makefile overrides pre-snapshot-visible effects via PROD_SNAPSHOT=echo.
+
+make_site_repo() {
+    cd "${FIXTURE}"
+    git init -q .
+    git config user.email t@test.invalid
+    git config user.name t
+    git add Makefile hosts.yaml stack.yaml
+    git commit -q -m init
+}
+
+@test "site-clean passes on a clean site repo" {
+    make_site_repo
+    run make site-clean
+    [ "$status" -eq 0 ]
+}
+
+@test "site-clean aborts on a modified tracked file and names it" {
+    make_site_repo
+    echo "# change" >> stack.yaml
+    run make site-clean
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"stack.yaml"* ]]
+    [[ "$output" == *"ALLOW_DIRTY=1"* ]]
+}
+
+@test "site-clean ignores untracked files" {
+    make_site_repo
+    echo x > untracked.txt
+    run make site-clean
+    [ "$status" -eq 0 ]
+}
+
+@test "site-clean with ALLOW_DIRTY=1 warns and continues" {
+    make_site_repo
+    echo "# change" >> stack.yaml
+    run make site-clean ALLOW_DIRTY=1
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ALLOW_DIRTY"* ]]
+    [[ "$output" == *"stack.yaml"* ]]
+}
+
+@test "deploy-prod on a dirty site repo aborts before pre-snapshot" {
+    make_site_repo
+    echo "# change" >> stack.yaml
+    run make deploy-prod CONFIRM=y PROD_SNAPSHOT="echo SNAP"
+    [ "$status" -ne 0 ]
+    [[ "$output" != *"SNAP test-target"* ]]
+}
+
+@test "deploy-prod on a clean site repo reaches pre-snapshot" {
+    make_site_repo
+    run make -n deploy-prod CONFIRM=y PROD_SNAPSHOT="echo SNAP"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"SNAP test-target"* ]]
+}
+
+@test "deploy-check-fast is not guarded by site-clean" {
+    make_site_repo
+    echo "# change" >> stack.yaml
+    run make -n deploy-check-fast
+    [ "$status" -eq 0 ]
+}

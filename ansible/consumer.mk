@@ -51,6 +51,7 @@ SOPS_AGE_KEY_FILE ?= $(HOME)/.config/sops/age/drayve-$(NAME).txt
 SNAPSHOT_HOST     ?= $(NAME)
 PROD_SNAPSHOT     ?=
 SKIP_SNAPSHOT     ?=
+ALLOW_DIRTY       ?=
 EXTRA_ANSIBLE_VARS ?=
 
 export SOPS_AGE_KEY_FILE
@@ -59,10 +60,10 @@ ANSIBLE := cd $(DRAYVE_DIR)/ansible && ansible-playbook -i $(CURDIR)/hosts.yaml
 
 # Conditional Prerequisites: opt-in age-key-link
 ifeq ($(AGE_KEY_LINK),1)
-DEPLOY_DEPS := vendor age-key-link pre-snapshot
+DEPLOY_DEPS := vendor age-key-link site-clean pre-snapshot
 CHECK_DEPS  := vendor age-key-link
 else
-DEPLOY_DEPS := vendor pre-snapshot
+DEPLOY_DEPS := vendor site-clean pre-snapshot
 CHECK_DEPS  := vendor
 endif
 
@@ -73,6 +74,20 @@ age-key-link:  ## Create deploy/.age-key.txt symlink (drayve secrets role expect
 	@ln -sf $(SOPS_AGE_KEY_FILE) deploy/.age-key.txt
 	@echo "deploy/.age-key.txt -> $(SOPS_AGE_KEY_FILE)"
 
+site-clean:  ## Abort if the site repo has uncommitted changes to tracked files (ALLOW_DIRTY=1 overrides)
+	@dirty=$$(git -C $(CURDIR) status --porcelain --untracked-files=no 2>/dev/null); \
+	if [ -z "$$dirty" ]; then \
+		:; \
+	elif [ -n "$(ALLOW_DIRTY)" ]; then \
+		echo "site-clean: WARNING site repo has uncommitted changes, continuing (ALLOW_DIRTY set):"; \
+		echo "$$dirty"; \
+	else \
+		echo "site-clean: site repo has uncommitted changes to tracked files:"; \
+		echo "$$dirty"; \
+		echo "Commit first, then deploy (emergency override: ALLOW_DIRTY=1)."; \
+		exit 1; \
+	fi
+
 pre-snapshot:  ## Pre-Deploy snapshot via PROD_SNAPSHOT (SKIP_SNAPSHOT=1 skips it)
 	@if [ -n "$(SKIP_SNAPSHOT)" ]; then \
 		echo "pre-snapshot: SKIP_SNAPSHOT set — skipped (emergency override)"; \
@@ -82,7 +97,7 @@ pre-snapshot:  ## Pre-Deploy snapshot via PROD_SNAPSHOT (SKIP_SNAPSHOT=1 skips i
 		$(PROD_SNAPSHOT) $(SNAPSHOT_HOST) --reason "drayve-deploy-$(DRAYVE_REF)"; \
 	fi
 
-deploy-prod: $(DEPLOY_DEPS)  ## Deploy DRAYVE_REF to host (CONFIRM=y to skip prompt, SKIP_SNAPSHOT=1 skips the snapshot, EXTRA_ANSIBLE_VARS for overrides)
+deploy-prod: $(DEPLOY_DEPS)  ## Deploy DRAYVE_REF to host (CONFIRM=y to skip prompt, ALLOW_DIRTY=1 deploys a dirty site repo, SKIP_SNAPSHOT=1 skips the snapshot, EXTRA_ANSIBLE_VARS for overrides)
 	@[ "$(CONFIRM)" = "y" ] || { printf "Deploy $(DRAYVE_REF) to $(NAME) PRODUCTION? [y/N] "; read ans; [ "$$ans" = "y" ] || exit 1; }
 	$(ANSIBLE) playbooks/deploy.yml -l $(NAME) -e deploy_ref=$(DRAYVE_REF) -e ops_secrets_root=$(CURDIR) -e @$(CURDIR)/stack.yaml $(EXTRA_ANSIBLE_VARS)
 
@@ -105,4 +120,4 @@ secrets-edit-env:  ## Edit ENV_FILE via sops (dotenv type explicit)
 ping:  ## Ansible ping target host
 	@cd $(DRAYVE_DIR)/ansible && ansible -i $(CURDIR)/hosts.yaml -m ping $(NAME)
 
-.PHONY: help age-key-link pre-snapshot deploy-prod backup-deploy deploy-check deploy-check-fast secrets-edit secrets-edit-env ping
+.PHONY: help age-key-link site-clean pre-snapshot deploy-prod backup-deploy deploy-check deploy-check-fast secrets-edit secrets-edit-env ping
