@@ -115,7 +115,7 @@ def _grafana_labels(**overrides) -> list[str]:
         "mem_grafana": "256m",
         "drayve_domain": "example.com",
         "drayve_hosts": default_hosts("example.com"),
-        "auth_provider": "authelia_remote",
+        "auth_provider": "authentik_remote",
         "crowdsec_enabled": False,
         "traefik_certresolver": "letsencrypt",
     }

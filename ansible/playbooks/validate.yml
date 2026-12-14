@@ -36,7 +36,7 @@
     - name: Preflight required deployment variables
       ansible.builtin.import_tasks: ../tasks/preflight_vars.yml
 
-    - name: Drayve auth preflight — Authelia settings consistent
+    - name: Drayve auth preflight — auth settings consistent
       ansible.builtin.import_tasks: ../tasks/auth_preflight.yml
 
     # ---------- stack.yaml semantics ----------
@@ -175,13 +175,6 @@
           Without a per-install seed, drayve installs share the lldap
           docker-template default and pw-hash isolation is broken.
       when: _auth_lldap
-
-    - name: Assert Authelia file-backend users and password hashes (auth.lldap=false)
-      ansible.builtin.import_tasks:
-        file: ../tasks/authelia_file_users_check.yml
-      vars:
-        auth_provider: "{{ _auth_provider }}"
-        auth_lldap: "{{ _auth_lldap }}"
 
     - name: Assert kedge backup prerequisites (backup.target=kedge)
       ansible.builtin.assert:

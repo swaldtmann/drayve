@@ -3,12 +3,6 @@
 
 # === Auth: none ===
 
-def test_no_authelia_container(host):
-    """Authelia should NOT be running."""
-    cmd = host.run("docker ps --filter name=authelia --format '{{.Names}}'")
-    assert cmd.stdout.strip() == ""
-
-
 def test_no_lldap_container(host):
     """LLDAP should NOT be running."""
     cmd = host.run("docker ps --filter name=lldap --format '{{.Names}}'")

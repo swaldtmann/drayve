@@ -216,7 +216,6 @@ def render_compose(ansible_jinja_env):
             "drayve_hosts": hosts,
             "mem_traefik": "128m",
             "mem_grafana": "256m",
-            "mem_authelia": "128m",
             "grafana_image": "grafana/grafana:12.4.12",
             "traefik_certresolver": "letsencrypt",
             "auth_lldap": True,
@@ -247,12 +246,6 @@ def test_compose_default_hosts_unchanged(render_compose):
     assert f"routers.grafana.rule=Host(`grafana.{DOMAIN}`)" in out
     assert f"routers.dashboard.rule=Host(`traefik.{DOMAIN}`)" in out
     assert f"routers.lldap.rule=Host(`ldap.{DOMAIN}`)" in out
-
-
-def test_authelia_portal_default_follows_hosts_auth(render_compose):
-    out = render_compose(OVERRIDDEN, auth_provider="authelia")
-    assert "routers.authelia.rule=Host(`auth.example.org`)" in out
-    assert f"auth.{DOMAIN}" not in out
 
 
 def _load_bootstrap(ansible_jinja_env, tmp_path, hosts):
@@ -353,20 +346,6 @@ def test_validator_rejects_unknown_host_key(tmp_path):
     r = _validate(tmp_path, hosts={"wiki": "wiki.example.org"})
     assert r.returncode != 0
     assert "hosts.wiki" in r.stdout + r.stderr
-
-
-def test_validator_portal_check_uses_hosts_auth(tmp_path):
-    """authelia: the portal host (now hosts.auth) must sit under the cookie domain."""
-    r = _validate(tmp_path, hosts={"auth": "auth.example.org"},
-                  auth={"provider": "authelia", "cookie_domain": "lancre.example.de"})
-    assert r.returncode != 0
-    assert "auth.example.org" in r.stdout + r.stderr
-    # no cookie_domain at all: the default (stack.domain) must not silently pass
-    bare = _validate(tmp_path, hosts={"auth": "auth.example.org"}, auth={"provider": "authelia"})
-    assert bare.returncode != 0
-    ok = _validate(tmp_path, hosts={"auth": "auth.example.org"},
-                   auth={"provider": "authelia", "cookie_domain": "example.org"})
-    assert ok.returncode == 0, ok.stdout + ok.stderr
 
 
 def test_schema_declares_hosts_block():

@@ -1,4 +1,4 @@
-# Full Drayve stack — Authelia + LLDAP, full monitoring, SOPS secrets.
+# Full Drayve stack — Authentik, full monitoring, SOPS secrets.
 # Enterprise-grade setup on a single VPS.
 
 drayve_version: "0.1.0"
@@ -26,9 +26,9 @@ provider:
   # hcloud_dns_context: my-dns-context  # hcloud CLI context for DNS API (burn cleanup)
 
 auth:
-  provider: authelia
-  lldap: true
-  # lldap_base_dn: "DC=myorg,DC=local"
+  provider: authentik
+  # Required: members of this group may use the admin pages
+  admin_group: infra-admins
 
 monitoring:
   profile: full

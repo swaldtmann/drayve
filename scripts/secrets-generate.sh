@@ -45,14 +45,6 @@ lldap_admin_password: "$(_rand 20)"
 # "RanD0m STR1ng" — pw-hash isolation across installs is broken.
 lldap_key_seed: "$(_rand 32)"
 
-# --- Authelia ---
-authelia_jwt_secret: "$(_rand 48)"
-authelia_session_secret: "$(_rand 48)"
-authelia_storage_encryption_key: "$(_rand 48)"
-authelia_ldap_password: "$(_rand 24)"
-authelia_oidc_hmac_secret: "$(_rand 48)"
-authelia_oidc_grafana_secret: "$(_rand 32)"
-
 # --- Authentik (only for auth.provider: authentik) ---
 authentik_secret_key: "$(_rand 48)"
 authentik_pg_pass: "$(_rand 32)"

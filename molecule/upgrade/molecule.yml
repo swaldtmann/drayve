@@ -44,7 +44,7 @@ provisioner:
           - { port: "443", proto: "tcp" }
         ssh_password_auth: "no"
         ssh_root_login: "prohibit-password"
-        # Auth: basic (no Authelia, no LLDAP)
+        # Auth: basic (no LLDAP)
         auth_provider: basic
         auth_lldap: false
         # Monitoring: full

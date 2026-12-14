@@ -70,7 +70,7 @@ jobs:
       - name: Pytest unit tests (template + role contracts)
         run: cd $WORKDIR && python3 -m pytest tests/python/ -v
 
-      - name: Bats unit tests (consumer.mk, watchdog, authelia retention)
+      - name: Bats unit tests (consumer.mk, watchdog)
         run: |
           apt-get update -qq && apt-get install -y -qq bats sqlite3 > /dev/null
           cd $WORKDIR && bats tests/bats/

@@ -18,7 +18,6 @@ On first `make provision`, the script `secrets-generate.sh` creates `deploy/<nam
 - `grafana_admin_pass` — Grafana admin
 - `crowdsec_bouncer_key` / `crowdsec_lapi_key` — CrowdSec
 - `lldap_jwt_secret` / `lldap_admin_password` — LLDAP
-- `authelia_*` — Authelia session, storage, OIDC secrets
 - `backup_restic_password` — Backup encryption
 
 The file is **not encrypted** — it's gitignored and stays local. Good for development, testing, and single-admin setups.
@@ -95,13 +94,6 @@ Do not store the backup next to your repo. Do not put it in the same cloud stora
 | `crowdsec_lapi_key` | CrowdSec | Local API key |
 | `lldap_jwt_secret` | LLDAP | JWT signing secret |
 | `lldap_admin_password` | LLDAP | Admin password |
-| `authelia_jwt_secret` | Authelia | JWT signing |
-| `authelia_session_secret` | Authelia | Session encryption |
-| `authelia_storage_encryption_key` | Authelia | Database encryption |
-| `authelia_ldap_password` | Authelia | LDAP bind password |
-| `authelia_oidc_hmac_secret` | Authelia | OIDC HMAC signing |
-| `authelia_oidc_grafana_secret` | Authelia | Grafana OIDC client secret |
-| `authelia_user_password_hashes` | Authelia (file backend) | Mapping `username` → argon2id hash. **Not generated** — you supply it, see below |
 | `authentik_secret_key` | Authentik | Internal encryption key |
 | `authentik_pg_pass` | Authentik | PostgreSQL password |
 | `authentik_bootstrap_password` | Authentik | Initial admin password |
@@ -110,27 +102,10 @@ Do not store the backup next to your repo. Do not put it in the same cloud stora
 | `authentik_outpost_token` | Authentik (`authentik_remote`) | Token of the site's proxy outpost, created on the central Authentik. **Not generated** — you supply it |
 | `backup_restic_password` | Restic | Backup repository encryption |
 
-### Authelia file-backend user hashes
-
-With `auth.provider: authelia` and `auth.lldap: false`, users are listed in `stack.yaml` (`auth.users`) and their password hashes live in `secrets.yml` — never the plaintext password. Every user in `auth.users` needs an entry; a missing hash aborts `make validate` and the deploy, naming the user.
-
-```yaml
-# secrets.yml
-authelia_user_password_hashes:
-  alice: '$argon2id$v=19$m=65536,t=3,p=4$...'
-  bob: '$argon2id$v=19$m=65536,t=3,p=4$...'
-```
-
-Generate a hash (the password is read from the prompt, not from the shell history):
-
-```bash
-docker run --rm -it authelia/authelia:4.39 authelia crypto hash generate argon2
-```
-
 ## App-level secrets via `env.override`
 
 Drayve `secrets.yml` only covers the framework: Traefik, CrowdSec,
-Authelia/Authentik, Grafana, Backup. Application-level secrets — DB
+Authentik, Grafana, Backup. Application-level secrets — DB
 passwords, API keys for tools drayve doesn't know about — belong in
 `deploy/<host>/env.override`. The file is appended verbatim to the
 deployed `.env` and exposed to compose containers via standard env-var

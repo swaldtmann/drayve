@@ -3,9 +3,9 @@ empty secrets when a tag-scoped deploy run skips the `secrets` role.
 
 Bug: `ansible-playbook ... --tags monitoring,deploy`
 skips roles/secrets (tag [secrets]) entirely. The secret facts (lldap_*,
-authelia_*, ...) stay undefined, and roles/deploy's "Template .env" task
+authentik_*, ...) stay undefined, and roles/deploy's "Template .env" task
 (tag [deploy]) renders templates/env.j2 anyway — every `{{ var | default('') }}`
-falls back to empty, silently overwriting a working `.env`. lldap/Authelia
+falls back to empty, silently overwriting a working `.env`. lldap/authentik
 then crash on `docker compose up`.
 
 Fix under test: roles/secrets sets a sentinel fact
@@ -108,7 +108,7 @@ def _make_wrapper(tmp_path: Path) -> Path:
                       deploy/{{{{ inventory_hostname }}}}/secrets.yml exists, but the role
                       secrets (task "Set secret variables", tag [secrets]) did not set
                       anything in this run. `.env` would now be overwritten with empty secret values
-                      (Jinja default('')) — lldap/Authelia crash on the
+                      (Jinja default('')) — lldap/authentik crash on the
                       next `docker compose up`.
                   tags: [deploy]
 

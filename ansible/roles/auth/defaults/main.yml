@@ -1,5 +1,5 @@
 ---
-# Auth provider: none | basic | authelia
+# Auth provider: none | basic | authentik | authentik_remote
 # Roles query auth_provider, not specific implementations.
 auth_provider: basic
 
@@ -7,32 +7,4 @@ auth_provider: basic
 auth_basic_user: admin
 # auth_basic_password must be set in secrets
 
-# Authelia settings (used when auth_provider=authelia)
 auth_lldap: false
-authelia_image: authelia/authelia:4.39.28
-
-# Default OIDC client list when stack.yaml omits auth.oidc_clients.
-# Keeps v0.1.x stacks (Grafana-only SSO) working without schema changes.
-# Override in stack.yaml under auth.oidc_clients to add Forgejo, Vaultwarden, etc.
-authelia_oidc_clients_default:
-  - id: grafana
-    name: Grafana
-    authorization_policy: one_factor
-    redirect_uris:
-      - "https://{{ drayve_hosts.grafana }}/login/generic_oauth"
-    scopes:
-      - openid
-      - profile
-      - email
-      - groups
-    consent_mode: implicit
-    claims_policy: grafana
-
-# Built-in claims policies, always rendered (merged under auth.claims_policies,
-# a policy of the same name in stack.yaml wins). Grafana evaluates its role
-# mapping against the ID token, which Authelia 4.39 fills with groups/email/name
-# only through a claims policy. Claim list as in the official Grafana guide:
-# https://www.authelia.com/integration/openid-connect/clients/grafana/
-authelia_oidc_claims_policies_default:
-  grafana:
-    id_token: [email, name, groups, preferred_username]

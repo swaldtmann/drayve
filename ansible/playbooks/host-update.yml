@@ -314,9 +314,9 @@
     # runs through cleanly (no when needed, Ansible skips empty loops).
     #
     # Live finding: right after "SSH is back", all
-    # 6 domains returned 403/404 -- Traefik/Authelia were not yet
+    # 6 domains returned 403/404 -- Traefik/the auth backend were not yet
     # fully warm after the reboot. ~90s later (manual curl) all 6
-    # were fine (302 Authelia redirect or 200). Not a real outage but
+    # were fine (302 auth redirect or 200). Not a real outage but
     # a timing race between "SSH reachable" and "reverse proxy/auth
     # backend fully up". Retry instead of blind sleep: waits only as
     # long as needed, per domain independently (different backends warm up

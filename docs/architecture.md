@@ -20,9 +20,9 @@ Drayve manages a single Docker Compose stack on a single server. All services sh
   | Alloy | | cAdvisor | | node_exp |    |
   +----------+ +----------+ +----------+    |
                                             |
-  +----------+ +-------+                    |
-  | Authelia | | LLDAP |  (if enabled)      |
-  +----------+ +-------+                    |
+  +-------+                                 |
+  | LLDAP |  (if enabled)                   |
+  +-------+                                 |
               +-----------------------------+
 
   +---------------+
@@ -47,8 +47,7 @@ drayve/                          <-- git clone
 |   |   |-- docker/             Docker CE install
 |   |   |-- secrets/            Secret distribution
 |   |   |-- traefik/            Reverse proxy + TLS + CrowdSec
-|   |   |-- auth/               Auth dispatcher (basic/authelia/none)
-|   |   |-- authelia/           Authelia SSO
+|   |   |-- auth/               Auth dispatcher (basic/authentik/none)
 |   |   |-- lldap/              LLDAP user backend
 |   |   |-- monitoring/         Grafana, Prometheus, Loki, etc.
 |   |   |-- deploy/             Docker Compose up
@@ -124,8 +123,6 @@ All scanning happens at **deploy time** (from compose files), not at runtime (fr
 |   |-- loki/
 |   |-- alloy/
 |   |-- crowdsec/
-|   |-- authelia/               (if auth.provider: authelia; authelia_remote runs none —
-|   |                            its Traefik forwards auth@file to another host's Authelia)
 |   |-- lldap/                  (if auth.lldap: true)
 |   +-- landing/
 |-- services/                   Admin-managed services
@@ -163,7 +160,7 @@ make provision NAME=webshop      # asks for confirmation; CONFIRM=y skips the pr
 |  docker     -> install Docker CE         |
 |  traefik    -> reverse proxy + TLS +     |
 |                CrowdSec bouncer          |
-|  auth       -> basic auth or Authelia    |
+|  auth       -> basic auth or Authentik   |
 |  monitoring -> Grafana, Prometheus, Loki |
 |  deploy     -> docker compose up         |
 +------------------------------------------+
@@ -220,8 +217,7 @@ Both strategies coexist. When adding new services, container logs are picked up 
 |----------|-----------|-------------|
 | `none` | -- | No authentication, all services publicly accessible |
 | `basic` | Traefik middleware | HTTP basic auth via Traefik, credentials in secrets |
-| `authelia` | Authelia + optional LLDAP | Full SSO portal with session management, 2FA support |
-| `authentik` | Authentik (planned) | Enterprise SSO with AD/SAML/OIDC |
+| `authentik` | Authentik | Enterprise SSO with AD/SAML/OIDC |
 | `authentik_remote` | Authentik proxy outpost | Only the outpost container `authentik-outpost` runs on the site, connected to a central Authentik (`auth.remote.authentik_url`); `auth@file` asks it. See `docs/configuration.md` |
 
 ## Secrets

@@ -2,7 +2,7 @@
 
 A floating tag (``latest``, ``stable``, ``alpine``, a bare major or minor line
 such as ``4.39`` or ``v3.6``) lets breaking changes in through the back door
-(Authelia 4.39.19 in 2026-05, lldap ``:stable`` in 2026-07). Defaults, compose
+(a moving `4.39` line in 2026-05, lldap ``:stable`` in 2026-07). Defaults, compose
 fallbacks and molecule scenarios must carry an exact version tag, the default
 and the compose fallback must agree, and every ``image:`` line in the compose
 template must go through a variable registered here.
@@ -28,7 +28,6 @@ REPOS = {
     "traefik_image": "traefik",
     "crowdsec_image": "crowdsecurity/crowdsec",
     "landing_image": "nginx",
-    "authelia_image": "authelia/authelia",
     "lldap_image": "lldap/lldap",
     "authentik_image": "ghcr.io/goauthentik/server",
     "authentik_outpost_image": "ghcr.io/goauthentik/proxy",

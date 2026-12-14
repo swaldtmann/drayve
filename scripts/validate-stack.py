@@ -6,14 +6,13 @@ import sys
 import yaml
 import re
 from pathlib import Path
-from urllib.parse import urlsplit
 
 SCHEMA_PATH = "config/stack.schema.yaml"
 
 ENUMS = {
     "drayve_version": ["0.1.0"],
     "provider.type": ["hetzner", "manual"],
-    "auth.provider": ["none", "basic", "authelia", "authelia_remote", "authentik", "authentik_remote"],
+    "auth.provider": ["none", "basic", "authentik", "authentik_remote"],
     "monitoring.profile": ["full", "light", "none"],
     "secrets.mode": ["quickstart", "sops"],
     "backup.target": ["kedge", "local", "sftp"],
@@ -27,7 +26,6 @@ HOSTNAME_PATTERN = re.compile(
     r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
 )
 HOST_KEYS = ("auth", "grafana", "traefik", "ldap", "landing")
-HTTPS_URL_PATTERN = re.compile(r"""^https://[^\s"']+$""")
 
 
 def _load_auth_checks():
@@ -116,21 +114,16 @@ def validate(config):
             )
     hosts = hosts or {}
 
-    def effective_host(key, domain_fallback=None):
-        """hosts.<key>, else the default <key>.<stack.domain> (same rule as drayve_hosts)."""
-        domain = get_nested(config, "stack.domain") or domain_fallback
-        return hosts.get(key) or (f"{key}.{domain}" if domain else None)
-
-    # lldap only with authelia
+    # lldap only with authentik (LDAP source)
     auth = config.get("auth", {})
     if auth is None:
         auth = {}
     elif not isinstance(auth, dict):
         errors.extend(check_auth(auth)[0])
         auth = {}
-    if auth.get("lldap") and auth.get("provider", "basic") != "authelia":
+    if auth.get("lldap") and auth.get("provider", "basic") != "authentik":
         errors.append(
-            "auth.lldap=true requires auth.provider=authelia"
+            "auth.lldap=true requires auth.provider=authentik"
         )
 
     # auth.ldap only with authentik
@@ -147,95 +140,13 @@ def validate(config):
         elif not re.fullmatch(r"[A-Za-z0-9._-]+", admin_group):
             errors.append("auth.admin_group may contain only letters, digits, '.', '_' and '-'")
 
-    # authelia_remote: forward-auth against the Authelia of another drayve host
-    if auth.get("provider") == "authelia_remote":
-        remote = auth.get("remote")
-        remote = remote if isinstance(remote, dict) else {}
-        forward_url = remote.get("forward_auth_url")
-        if not forward_url:
-            errors.append(
-                "auth.provider=authelia_remote requires auth.remote.forward_auth_url"
-            )
-        elif not HTTPS_URL_PATTERN.match(str(forward_url)):
-            errors.append(
-                "auth.remote.forward_auth_url must start with https:// "
-                f"(no whitespace or quotes): '{forward_url}'"
-            )
-        if not remote.get("portal_url"):
-            errors.append(
-                "auth.provider=authelia_remote requires auth.remote.portal_url"
-            )
-
-    # access_control / users / remote: rules shared with the Ansible preflight
+    # auth.provider / remote: rules shared with the Ansible preflight
     auth_errors, auth_warnings = check_auth(auth)
     errors.extend(auth_errors)
     warnings.extend(auth_warnings)
 
     # security.trusted_proxies: same rules as the Ansible preflight
     errors.extend(check_trusted_proxies(config.get("security")))
-
-    # authelia: portal must sit under the session cookie domain
-    # (https://www.authelia.com/configuration/session/introduction/)
-    if auth.get("provider") == "authelia" and (
-        auth.get("cookie_domain") or auth.get("portal_url") or hosts.get("auth")
-    ):
-        domain = get_nested(config, "stack.domain")
-        cookie_domain = auth.get("cookie_domain") or domain
-        auth_host = effective_host("auth")
-        portal_url = auth.get("portal_url") or (f"https://{auth_host}" if auth_host else None)
-        if cookie_domain and portal_url:
-            if not str(portal_url).startswith("https://"):
-                errors.append(
-                    f"auth.portal_url must start with https:// (Authelia requirement): '{portal_url}'"
-                )
-            else:
-                host = urlsplit(str(portal_url)).hostname or ""
-                cookie = str(cookie_domain)
-                if host != cookie and not host.endswith("." + cookie):
-                    errors.append(
-                        f"auth.portal_url host '{host}' must equal or be a subdomain of "
-                        f"the cookie domain '{cookie}' (auth.cookie_domain)"
-                    )
-
-    # authelia: a custom auth.oidc_clients list REPLACES the default list, but
-    # Grafana is always rendered with the Authelia OAuth block (login form off).
-    # Keep the message core in sync with ansible/tasks/auth_preflight.yml.
-    if auth.get("provider") == "authelia" and auth.get("oidc_clients") is not None:
-        clients = auth["oidc_clients"]
-        monitoring = config.get("monitoring")
-        profile = (monitoring.get("profile") if isinstance(monitoring, dict) else None) or "full"
-        grafana_on = config.get("monitoring_grafana")
-        if grafana_on is None:
-            grafana_on = profile == "full"
-        has_grafana = isinstance(clients, list) and any(
-            isinstance(c, dict) and c.get("id") == "grafana" for c in clients
-        )
-        if grafana_on and not has_grafana:
-            grafana_host = effective_host("grafana", "<domain>")
-            errors.append(
-                "auth.oidc_clients replaces the default client list and has no client "
-                "with id: grafana, but Grafana is deployed with auth.provider=authelia "
-                "and signs in only through that client (login form disabled). Add it "
-                "to your list, e.g.: {id: grafana, name: Grafana, "
-                "authorization_policy: one_factor, consent_mode: implicit, "
-                "claims_policy: grafana, "
-                f'redirect_uris: ["https://{grafana_host}/login/generic_oauth"], '
-                "scopes: [openid, profile, email, groups]}. "
-                "See docs/auth-oidc-clients.md"
-            )
-        elif grafana_on:
-            for c in clients:
-                if (
-                    isinstance(c, dict)
-                    and c.get("id") == "grafana"
-                    and not c.get("claims_policy")
-                ):
-                    warnings.append(
-                        "auth.oidc_clients defines id: grafana without claims_policy: grafana "
-                        "- the ID token then lacks the groups claim and every Grafana admin "
-                        "becomes Viewer. Add claims_policy: grafana to the client. "
-                        "See docs/auth-oidc-clients.md"
-                    )
 
     # headers.clacks: boolean opt-in
     headers = config.get("headers")

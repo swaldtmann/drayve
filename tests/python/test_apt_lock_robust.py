@@ -1,7 +1,7 @@
 """Role apt tasks survive a busy dpkg lock and a stale package index.
 
 A fresh VM can run apt-daily / unattended-upgrades for minutes (release gate
-v0.11.2: ``authelia`` failed twice on ``Unable to acquire the dpkg frontend
+v0.11.2: a role failed twice on ``Unable to acquire the dpkg frontend
 lock`` after the module's default ``lock_timeout`` of 60 s; ``auth`` once on a
 404 for a ``.deb`` that the mirror had already replaced). Every role task that
 installs packages therefore needs a generous ``lock_timeout`` and a retry that

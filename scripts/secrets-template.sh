@@ -32,17 +32,9 @@ grafana_admin_pass: ""
 crowdsec_bouncer_key: ""
 crowdsec_lapi_key: ""
 
-# --- LLDAP (only for auth.provider: authelia + lldap: true) ---
+# --- LLDAP (only for auth.lldap: true) ---
 lldap_jwt_secret: ""
 lldap_admin_password: ""
-
-# --- Authelia (only for auth.provider: authelia) ---
-authelia_jwt_secret: ""
-authelia_session_secret: ""
-authelia_storage_encryption_key: ""
-authelia_ldap_password: ""
-authelia_oidc_hmac_secret: ""
-authelia_oidc_grafana_secret: ""
 
 # --- Authentik (only for auth.provider: authentik) ---
 authentik_secret_key: ""

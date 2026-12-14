@@ -25,8 +25,6 @@ deploy_ref
 drayve_version
 
 # secrets.yml (via include_vars/sops, role-internal)
-authelia_ldap_password
-authelia_oidc_grafana_secret
 authentik_bootstrap_token
 authentik_oidc_grafana_secret
 ldap_bind_password

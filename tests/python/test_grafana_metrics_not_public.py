@@ -48,7 +48,7 @@ def _labels(auth_provider: str) -> dict[str, str]:
     return labels
 
 
-@pytest.mark.parametrize("auth_provider", ["none", "basic", "authelia", "authentik"])
+@pytest.mark.parametrize("auth_provider", ["none", "basic", "authentik"])
 def test_metrics_router_blocks_outside_in_every_auth_mode(auth_provider: str):
     lb = _labels(auth_provider)
     p = "traefik.http.routers.grafana-metrics"
@@ -64,4 +64,4 @@ def test_metrics_router_blocks_outside_in_every_auth_mode(auth_provider: str):
 
 def test_main_router_unchanged_by_metrics_block():
     assert "traefik.http.routers.grafana.middlewares" not in _labels("authentik")
-    assert _labels("authelia")["traefik.http.routers.grafana.middlewares"] == "auth@file"
+    assert _labels("basic")["traefik.http.routers.grafana.middlewares"] == "auth@file"

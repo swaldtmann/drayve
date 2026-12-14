@@ -1,5 +1,5 @@
 # Drayve stack with Authentik SSO — enterprise-grade auth.
-# Authentik replaces Authelia for environments needing AD/LDAP/SAML/OIDC.
+# Authentik for environments needing AD/LDAP/SAML/OIDC.
 
 drayve_version: "0.1.0"
 

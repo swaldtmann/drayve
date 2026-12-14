@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+- **BREAKING:** Authelia is gone as an auth provider. `auth.provider: authelia` and `auth.provider: authelia_remote` are refused by `make validate` and the deploy preflight with the message "auth.provider=... was removed", before anything is written. Removed with it: the `authelia` role, the Authelia config templates, the declarative OIDC client settings (`auth.oidc_clients`, `auth.authorization_policies`, `auth.claims_policies`), `auth.access_control`, `auth.users`, `auth.cookie_domain`, `auth.portal_url`, `auth.session_*`, `auth.remote.forward_auth_url`, the `authelia_*` secrets and `.env` lines, `mem_authelia`, `docs/auth-oidc-clients.md`, the examples `stack-authelia-*.yaml`, and the Molecule scenarios `authelia` and `authelia-file` (release gate: 12 -> 10 scenarios, still two jobs) with their `make test-authelia*` targets. **Migration:** switch to `auth.provider: authentik` (own Authentik) or `authentik_remote` (central Authentik, see `docs/configuration.md`) before updating; users and groups live in Authentik, not in `stack.yaml`. On a host that ran Authelia, the next deploy removes the stale `auth-authelia.yml` Traefik file and the orphaned container (`--remove-orphans`); the old `authelia/` directory and its data are not touched, remove them by hand once the new login works.
+- `auth.lldap: true` is now accepted only together with `auth.provider: authentik` (LDAP source); the LLDAP role itself is unchanged.
+
 ### Added
 - `consumer.mk`: new target `site-clean`, part of the `deploy-prod` prerequisites (after `vendor`, before `pre-snapshot`). `make deploy-prod` now aborts, listing the files, when the site repo has uncommitted changes to tracked files (`git status --porcelain --untracked-files=no`, the same check the version file uses for its `dirty` marker). Commit before deploying so the deployed state matches a commit; emergency override: `ALLOW_DIRTY=1` (warning only). Sites that override `deploy-prod` but use `$(DEPLOY_DEPS)` get the guard too. `deploy-check`/`backup-deploy` are unchanged.
 

@@ -1,16 +1,10 @@
-"""Test: basic auth + full monitoring — no Authelia/LLDAP."""
+"""Test: basic auth + full monitoring — no LLDAP."""
 
 import json
 import time
 
 
 # === Auth: basic ===
-
-def test_no_authelia_container(host):
-    """Authelia should NOT be running."""
-    cmd = host.run("docker ps --filter name=authelia --format '{{.Names}}'")
-    assert cmd.stdout.strip() == ""
-
 
 def test_no_lldap_container(host):
     """LLDAP should NOT be running."""
@@ -116,12 +110,6 @@ def test_compose_file(host):
     """docker-compose.yml should exist."""
     f = host.file("/opt/drayve/deploy/stack/docker-compose.yml")
     assert f.exists
-
-
-def test_no_authelia_in_compose(host):
-    """Compose should not contain authelia service."""
-    f = host.file("/opt/drayve/deploy/stack/docker-compose.yml")
-    assert not f.contains("  authelia:")
 
 
 def test_landing_page(host):

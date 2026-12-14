@@ -92,66 +92,21 @@ properties:
         enum:
           - none
           - basic
-          - authelia
-          - authelia_remote
           - authentik
           - authentik_remote
         default: basic
-      cookie_domain:
-        type: string
-        description: >
-          Authelia session cookie domain (only with auth.provider=authelia).
-          Set it to a shared parent domain so other hosts below it can use this
-          Authelia (see auth.provider=authelia_remote). Defaults to stack.domain.
-      portal_url:
-        type: string
-        description: >
-          Public URL of the Authelia portal, rendered as session.cookies[].authelia_url
-          (only with auth.provider=authelia). Must be https:// and its host must equal
-          or be a subdomain of the cookie domain. Defaults to https://auth.<stack.domain>.
-      session_inactivity:
-        type: string
-        pattern: '^([0-9]+[yMwdhms])+$'
-        description: >
-          Authelia session.inactivity: idle time after which the session ends, e.g. "30m"
-          (only with auth.provider=authelia). Not set: Authelia default.
-      session_expiration:
-        type: string
-        pattern: '^([0-9]+[yMwdhms])+$'
-        description: >
-          Authelia session.expiration: absolute session lifetime, e.g. "8h"
-          (only with auth.provider=authelia). Not set: Authelia default.
-      session_remember_me:
-        oneOf:
-          - type: string
-            pattern: '^([0-9]+[yMwdhms])+$'
-          - type: integer
-            const: -1
-        description: >
-          Authelia session.remember_me: duration of a "remember me" session, or the integer -1
-          (unquoted) to disable "remember me" (only with auth.provider=authelia). The string "-1"
-          is rejected. Not set: Authelia default.
       remote:
         type: object
         description: >
-          Authelia of another drayve host (auth.provider=authelia_remote: forward_auth_url and
-          portal_url required) or central Authentik (auth.provider=authentik_remote:
-          authentik_url required, portal_url optional).
+          Central Authentik (auth.provider=authentik_remote: authentik_url required,
+          portal_url optional).
         additionalProperties: false
         properties:
-          forward_auth_url:
-            type: string
-            description: >
-              Full forward-auth endpoint of the other host's Authelia, must start with
-              https:// (e.g. https://auth.node01.example.org/api/authz/forward-auth).
-              Traefik's auth@file middleware calls it. Not used with authentik_remote.
           portal_url:
             type: string
             description: >
-              Portal URL of the other host's Authelia (e.g. https://auth.node01.example.org).
-              Only used for the link on the landing page (optional with authentik_remote); the
-              login redirect comes from
-              the Authelia host's own session.cookies[].authelia_url.
+              Portal URL of the central Authentik (e.g. https://auth.example.org).
+              Only used for the link on the landing page (optional).
           authentik_url:
             type: string
             description: >
@@ -161,81 +116,12 @@ properties:
               authentik_outpost_token.
       lldap:
         type: boolean
-        description: Deploy LLDAP as user backend (only with auth.provider=authelia).
+        description: Deploy LLDAP (only with auth.provider=authentik; used as LDAP source).
         default: false
       lldap_base_dn:
         type: string
         description: LDAP base DN for LLDAP (only with auth.lldap=true).
         default: "DC=drayve,DC=local"
-      access_control:
-        type: object
-        description: >
-          Authelia access control (only with auth.provider=authelia). Rules are
-          evaluated in order, the first matching rule wins; requests no rule
-          matches get default_policy. A rule with groups cannot use "bypass".
-        additionalProperties: false
-        properties:
-          default_policy:
-            type: string
-            enum: [deny, one_factor, two_factor, bypass]
-            default: one_factor
-          rules:
-            type: array
-            items:
-              type: object
-              required: [domain, policy]
-              additionalProperties: false
-              properties:
-                domain:
-                  description: Domain pattern or list of patterns (e.g. "*.example.com").
-                  oneOf:
-                    - type: string
-                    - type: array
-                      items:
-                        type: string
-                      minItems: 1
-                policy:
-                  type: string
-                  enum: [deny, one_factor, two_factor, bypass]
-                groups:
-                  type: array
-                  description: Rule matches members of any of these groups (Authelia subject "group:<name>").
-                  items:
-                    type: string
-                resources:
-                  type: array
-                  description: Path regular expressions (Authelia "resources").
-                  items:
-                    type: string
-                networks:
-                  type: array
-                  description: Source networks in CIDR notation (Authelia "networks").
-                  items:
-                    type: string
-      users:
-        type: array
-        description: >
-          Users for the Authelia file backend (only with auth.provider=authelia
-          and auth.lldap=false). Password hashes are NOT set here: put an
-          argon2id hash per user under authelia_user_password_hashes.<name> in
-          secrets.yml (generate with `authelia crypto hash generate argon2`).
-        items:
-          type: object
-          required: [name, email]
-          properties:
-            name:
-              type: string
-              description: Login name (key in Authelia's users file).
-            displayname:
-              type: string
-              description: Display name. Defaults to name.
-            email:
-              type: string
-            groups:
-              type: array
-              items:
-                type: string
-              default: []
       admin_group:
         type: string
         pattern: "^[A-Za-z0-9._-]+$"
@@ -380,8 +266,8 @@ properties:
         description: >
           Extra addresses or networks (IPv4/IPv6, a single address is fine) whose
           X-Forwarded-* headers Traefik keeps, added to the always-trusted Docker
-          range 172.16.0.0/12. Needed on the Authelia host of an authelia_remote
-          pair: list the public IP of the other host as /32. Prefix length 0
+          range 172.16.0.0/12. Needed when another host in front of this one
+          forwards requests: list its public IP as /32. Prefix length 0
           (0.0.0.0/0, ::/0), IPv4 networks shorter than /8, IPv6 networks shorter
           than /16 and IPv4-mapped IPv6 (::ffff:0:0/96 and anything inside it;
           write the address as IPv4) are rejected.
@@ -415,14 +301,12 @@ properties:
       *.<stack.domain> needs its own DNS record, and Traefik must be able to
       get a certificate for it (HTTP-01 works for any name pointing at this
       host; acme_challenge "dns" only if the DNS provider manages that zone).
-      With auth.provider=authelia the auth host must sit under
-      auth.cookie_domain.
     additionalProperties: false
     properties:
       auth:
         type: string
         description: >
-          Authelia / Authentik portal. Default auth.<stack.domain>.
+          Authentik portal. Default auth.<stack.domain>.
         pattern: "^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
       grafana:
         type: string

@@ -5,8 +5,7 @@
 # guards that). Override per service in stack.yaml (`hosts:`); an empty value
 # counts as unset. `landing` defaults to the apex, or to the legacy
 # services.landing.domain when that is set. Hosts outside *.<drayve_domain>
-# need their own DNS record and certificate, and for authelia a matching
-# auth.cookie_domain: docs/configuration.md section "hosts".
+# need their own DNS record and certificate: docs/configuration.md section "hosts".
 #
 # Loaded with `vars_files:` by every play that needs it (production playbooks
 # and every molecule/*/converge.yml) instead of living in group_vars: Molecule

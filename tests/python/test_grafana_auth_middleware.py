@@ -41,7 +41,7 @@ def _render(auth_provider: str) -> str:
     return template.render(drayve_domain="example.com", auth_provider=auth_provider)
 
 
-@pytest.mark.parametrize("auth_provider", ["basic", "authelia"])
+@pytest.mark.parametrize("auth_provider", ["basic", "authentik_remote"])
 def test_grafana_gets_middleware_when_auth_enabled(auth_provider: str):
     out = _render(auth_provider)
     assert 'traefik.http.routers.grafana.middlewares=auth@file' in out

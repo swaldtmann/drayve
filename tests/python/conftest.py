@@ -11,8 +11,8 @@ contract tests, not for behavioral parity. Add more stubs here when a
 template starts using them — that's cheaper than duplicating the stub
 in every test module.
 
-Background: test_authelia_template.py and
-test_kedge_template.py duplicated the ``bool``/``to_json`` stubs.
+Background: test_kedge_template.py and
+other template tests duplicated the ``bool``/``to_json`` stubs.
 """
 
 from __future__ import annotations

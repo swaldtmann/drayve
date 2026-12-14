@@ -19,11 +19,11 @@ still showed 2, host/container inodes differed (683893 vs 526301).
 Fix under test: register the "Deploy Prometheus config" task
 (``prometheus_config``) and, in the deploy role, force-recreate the
 Prometheus container when ``prometheus_config.changed`` -- the same pattern
-already used for Traefik/Authelia/CrowdSec config changes just above it in
+already used for Traefik/CrowdSec config changes just above it in
 ``roles/deploy/tasks/main.yml``.
 
-The wrapper below inlines the exact task sequence (same approach as
-``test_authelia_db_secrets_scope_guard.py``) so the test runs against
+The wrapper below inlines the exact task sequence (same approach as the
+other scope-guard tests) so the test runs against
 ``hosts: localhost`` without a real target host or docker daemon -- a fake
 ``docker`` shim on ``PATH`` records invocations instead.
 

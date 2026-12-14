@@ -43,48 +43,6 @@
   when: auth_provider == "basic"
   tags: [traefik, auth]
 
-# authelia: the Authelia container on this host.
-# authelia_remote: the Authelia of another drayve host (auth.remote.forward_auth_url).
-# Same file for both — only one of them is ever active, and the file defines
-# the middleware `auth`, which must exist exactly once.
-# `auth` is a chain so that router labels (`auth@file`) stay as they are: the
-# client's underscore variants of the identity headers are removed first
-# (Go canonicalises Remote_User to Remote_user, a different header than
-# Remote-User, which some backends read as the same), then forwardAuth runs.
-# An empty customRequestHeaders value deletes the header from the request.
-- name: Deploy forwardAuth middleware (authelia)
-  ansible.builtin.copy:
-    dest: "{{ traefik_dynamic_dir }}/auth-authelia.yml"
-    content: |
-      http:
-        middlewares:
-          auth:
-            chain:
-              middlewares:
-                - auth-strip-underscore-headers
-                - auth-forward
-          auth-strip-underscore-headers:
-            headers:
-              customRequestHeaders:
-                Remote_User: ""
-                Remote_Groups: ""
-                Remote_Email: ""
-                Remote_Name: ""
-          auth-forward:
-            forwardAuth:
-              address: "{{ auth.remote.forward_auth_url if auth_provider == 'authelia_remote' else 'http://authelia:9091/api/authz/forward-auth' }}"
-              trustForwardHeader: true
-              authResponseHeaders:
-                - Remote-User
-                - Remote-Groups
-                - Remote-Email
-                - Remote-Name
-    owner: "{{ drayve_user }}"
-    group: "{{ drayve_group }}"
-    mode: "0644"
-  when: auth_provider in ["authelia", "authelia_remote"]
-  tags: [traefik, auth]
-
 # `auth` is a chain so that router labels (`auth@file`) stay as they are: every X-authentik-*
 # header a client sends is removed first (an empty customRequestHeaders value deletes the header),
 # then forwardAuth runs. Without this, a header Authentik does not overwrite in its response
@@ -232,12 +190,12 @@
     state: absent
   loop:
     - auth-basic.yml
-    - auth-authelia.yml
+    - auth-authelia.yml  # removed provider: a leftover file would define `auth` a second time
     - auth-authentik.yml
     - auth-none.yml
   when: >-
     (item == 'auth-basic.yml' and auth_provider != 'basic') or
-    (item == 'auth-authelia.yml' and auth_provider not in ['authelia', 'authelia_remote']) or
+    (item == 'auth-authelia.yml') or
     (item == 'auth-authentik.yml' and auth_provider not in ['authentik', 'authentik_remote']) or
     (item == 'auth-none.yml' and auth_provider != 'none')
   tags: [traefik, auth]
