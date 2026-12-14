@@ -136,6 +136,7 @@ Variant points (set before the include):
 | `SNAPSHOT_HOST` | `$(NAME)` | hcloud snapshot target |
 | `AGE_KEY_LINK` | empty | `1` adds `age-key-link` to deploy prereqs |
 | `PROD_SNAPSHOT` | empty | optional pre-deploy snapshot command, called as `<cmd> <host> --reason <text>` (may include arguments); empty = no snapshot |
+| `ALLOW_DIRTY` | empty | `deploy-prod` aborts when the site repo has uncommitted changes to tracked files (untracked files are ignored), so the deployed state matches a commit; `1` downgrades this to a warning (emergency override) |
 
 ## Documentation
 

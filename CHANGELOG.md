@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `consumer.mk`: new target `site-clean`, part of the `deploy-prod` prerequisites (after `vendor`, before `pre-snapshot`). `make deploy-prod` now aborts, listing the files, when the site repo has uncommitted changes to tracked files (`git status --porcelain --untracked-files=no`, the same check the version file uses for its `dirty` marker). Commit before deploying so the deployed state matches a commit; emergency override: `ALLOW_DIRTY=1` (warning only). Sites that override `deploy-prod` but use `$(DEPLOY_DEPS)` get the guard too. `deploy-check`/`backup-deploy` are unchanged.
+
 ## [0.15.1] - 2026-12-13
 
 ### Fixed
