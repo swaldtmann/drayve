@@ -22,7 +22,7 @@ Drayve uses named "voyages" as roadmap milestones.
 - **Ansible for the frame, not services** — Ansible manages infrastructure (Traefik, monitoring, auth, backup) idempotently. Services bring their own compose files and connect via Docker labels
 - **Docker Labels as contract** — Services declare routing (`traefik.*`), landing page (`drayve.landing.*`), and monitoring (`drayve.monitoring.*`) via labels. No central registry
 - **Deploy-time scanning** — Landing page, auth-sync, and dashboard provisioning are rendered from compose files at `make deploy`, not from running containers
-- **Auth as provider interface** — `auth.provider: none | basic | authelia | authentik`
+- **Auth as provider interface** — `auth.provider: none | basic | authentik | authentik_remote`
 - **Monitoring profiles** — `monitoring.profile: full | light | none` with per-service overrides
 - **Secrets** — Quick-start (random generation) + SOPS/Age for versioned secrets
 - **No PaaS** — Drayve provides the stage, not the play. No image builds, no CI/CD, no buildpacks

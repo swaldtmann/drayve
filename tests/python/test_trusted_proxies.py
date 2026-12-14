@@ -1,17 +1,13 @@
-"""``security.trusted_proxies`` and the underscore-header strip on ``auth@file``.
+"""``security.trusted_proxies``.
 
-Origin: two-host measurement of ``auth.provider: authelia_remote`` (Authelia host A
-did not trust the public IP of host B, deleted its ``X-Forwarded-*`` headers and
-answered 400) and the finding that a client-sent ``Remote_User`` reached the
-backend next to the real ``Remote-User``.
+Origin: a two-host measurement where the front host's public IP was not trusted,
+so Traefik deleted its ``X-Forwarded-*`` headers.
 
   1. Render: entries land in ``forwardedHeaders.trustedIPs`` next to
      ``172.16.0.0/12``; an empty list renders as before.
   2. Validation (fail-closed): ``make validate`` (scripts/validate-stack.py) and
      the deploy preflight (ansible/tasks/auth_preflight.yml) share one rule set in
      ansible/playbooks/filter_plugins/drayve_auth.py.
-  3. The ``auth`` middleware is a chain: strip the four underscore headers, then
-     forwardAuth. ``forwardedHeaders.insecure`` never shows up in the rendered file.
 
 Run: ``pytest tests/python/test_trusted_proxies.py``
 """
@@ -31,14 +27,11 @@ from jinja2 import Environment, FileSystemLoader
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TRAEFIK_TEMPLATE = REPO_ROOT / "config" / "traefik" / "traefik.yml.j2"
-TRAEFIK_TASKS = REPO_ROOT / "ansible" / "roles" / "traefik" / "tasks" / "main.yml"
 PREFLIGHT_TASKS = REPO_ROOT / "ansible" / "tasks" / "auth_preflight.yml"
 VALIDATOR_PATH = REPO_ROOT / "scripts" / "validate-stack.py"
 SCHEMA_PATH = REPO_ROOT / "config" / "stack.schema.yaml"
 
 DOCKER_RANGE = "172.16.0.0/12"
-UNDERSCORE_HEADERS = ["Remote_User", "Remote_Groups", "Remote_Email", "Remote_Name"]
-HYPHEN_HEADERS = ["Remote-User", "Remote-Groups", "Remote-Email", "Remote-Name"]
 
 
 def _load_validator():
@@ -219,53 +212,6 @@ def test_schema_describes_trusted_proxies():
     prop = schema["properties"]["security"]["properties"]["trusted_proxies"]
     assert prop["type"] == "array"
     assert prop["items"]["type"] == "string"
-
-
-# ---- 3. underscore headers stripped before forwardAuth ------------------------------------
-
-
-def _auth_middlewares(ansible_jinja_env, auth_provider: str) -> dict:
-    env = ansible_jinja_env(REPO_ROOT)
-    tasks = yaml.safe_load(TRAEFIK_TASKS.read_text())
-    ctx = {
-        "auth_provider": auth_provider,
-        "auth": {"remote": {"forward_auth_url": "https://auth.node01.example.org/api/authz/forward-auth"}},
-    }
-    rendered = []
-    for task in tasks:
-        copy = task.get("ansible.builtin.copy")
-        if not copy or not Path(copy.get("dest", "")).name.startswith("auth-"):
-            continue
-        if env.compile_expression(task["when"])(**ctx):
-            rendered.append(yaml.safe_load(env.from_string(copy["content"]).render(**ctx)))
-    assert len(rendered) == 1, rendered
-    return rendered[0]["http"]["middlewares"]
-
-
-@pytest.mark.parametrize("provider", ["authelia", "authelia_remote"])
-def test_auth_chain_strips_underscore_headers_before_forward_auth(ansible_jinja_env, provider):
-    mws = _auth_middlewares(ansible_jinja_env, provider)
-    chain = mws["auth"]["chain"]["middlewares"]
-    kinds = [next(iter(mws[name])) for name in chain]
-    assert kinds == ["headers", "forwardAuth"], (chain, kinds)
-    strip = mws[chain[0]]["headers"]["customRequestHeaders"]
-    assert strip == {h: "" for h in UNDERSCORE_HEADERS}
-
-
-@pytest.mark.parametrize("provider", ["authelia", "authelia_remote"])
-def test_strip_leaves_the_hyphen_headers_alone(ansible_jinja_env, provider):
-    mws = _auth_middlewares(ansible_jinja_env, provider)
-    chain = mws["auth"]["chain"]["middlewares"]
-    strip = mws[chain[0]]["headers"]["customRequestHeaders"]
-    assert not set(strip) & set(HYPHEN_HEADERS)
-    fa = mws[chain[1]]["forwardAuth"]
-    assert fa["authResponseHeaders"] == ["Remote-User", "Remote-Groups", "Remote-Email", "Remote-Name"]
-
-
-@pytest.mark.parametrize("provider", ["authelia", "authelia_remote"])
-def test_no_rendered_middleware_contains_insecure(ansible_jinja_env, provider):
-    mws = _auth_middlewares(ansible_jinja_env, provider)
-    assert "insecure" not in json.dumps(mws).lower()
 
 
 # ---- 4. entries that trust (almost) everyone ------------------------------------------------

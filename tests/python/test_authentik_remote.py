@@ -185,14 +185,6 @@ def test_basic_and_none_have_no_authentik_strip(ansible_jinja_env, provider):
     assert "auth-strip-authentik-headers" not in json.dumps(rendered)
 
 
-def test_authelia_remote_unaffected_by_authentik_task(ansible_jinja_env):
-    rendered = _auth_middleware_tasks(
-        "authelia_remote", ansible_jinja_env, auth={"remote": {"forward_auth_url": "https://a.example.org/api/authz/forward-auth"}}
-    )
-    assert len(rendered) == 1
-    assert "auth-forward" in rendered[0]["http"]["middlewares"]
-
-
 def test_stale_cleanup_for_authentik_remote(ansible_jinja_env):
     stale = _stale_files(ansible_jinja_env, "authentik_remote")
     assert "auth-authentik.yml" not in stale
@@ -233,11 +225,11 @@ def _outpost(compose: dict) -> dict:
     return compose["services"]["authentik-outpost"]
 
 
-def test_compose_has_outpost_but_no_authentik_server_or_authelia(render_compose):
+def test_compose_has_outpost_but_no_authentik_server(render_compose):
     services = render_compose()["services"]
     assert "authentik-outpost" in services
     assert not [s for s in services if s.startswith(("authentik-server", "authentik-worker", "authentik-db",
-                                                     "authentik-redis", "authelia", "lldap"))], list(services)
+                                                     "authentik-redis", "lldap"))], list(services)
 
 
 def test_outpost_image_is_pinned_to_server_version(render_compose):
@@ -464,24 +456,10 @@ def test_validator_portal_url_must_be_https():
 # ---- validator: other providers untouched ----------------------------------------------------
 
 
-@pytest.mark.parametrize("provider", ["basic", "none", "authelia"])
+@pytest.mark.parametrize("provider", ["basic", "none"])
 def test_other_providers_ignore_authentik_remote_checks(provider):
     errors = _errors({"provider": provider, "remote": {"authentik_url": "nonsense"}})
     assert not any("authentik_url" in e for e in errors), errors
-
-
-def test_authelia_remote_still_rejects_authentik_keys():
-    errors = _errors(
-        {
-            "provider": "authelia_remote",
-            "remote": {
-                "forward_auth_url": "https://auth.stream.example.org/api/authz/forward-auth",
-                "portal_url": "https://auth.stream.example.org",
-                "authentik_url": AUTHENTIK_URL,
-            },
-        }
-    )
-    assert any("auth.remote.authentik_url" in e for e in errors), errors
 
 
 # ---- shared filter (ansible preflight entry point) ----------------------------------------------
@@ -614,7 +592,7 @@ def test_secrets_role_accepts_outpost_token(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("provider", ["basic", "authentik", "authelia_remote"])
+@pytest.mark.parametrize("provider", ["basic", "authentik"])
 def test_secrets_role_ignores_outpost_token_for_other_providers(tmp_path, provider):
     result = _run_secrets_role(tmp_path, provider, "lldap_jwt_secret: x\n")
     assert result.returncode == 0, result.stdout + result.stderr

@@ -2,7 +2,7 @@
 # lldap is up: wait until healthy, then verify the admin password BEFORE any
 # task uses it. A wrong password fails here with a readable message instead of
 # inside a later no_log task. Included by the deploy role before the full
-# `docker compose up` (so the Authelia bind user can be created first) and
+# `docker compose up` and
 # imported by post-deploy.yml (so `--tags lldap` runs verify as well).
 # Tag `deploy` is required: include_role tags do not reach inner tasks.
 

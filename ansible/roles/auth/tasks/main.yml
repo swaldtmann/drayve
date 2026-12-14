@@ -1,27 +1,11 @@
 ---
 # Auth dispatcher — includes the right sub-role based on auth_provider.
-# Other roles check auth_provider to decide their middleware, not "is authelia running?".
+# Other roles check auth_provider to decide their middleware, not "is X running?".
 
 - name: Resolve auth_provider from stack.yaml
   ansible.builtin.set_fact:
     auth_provider: "{{ auth.provider | default(auth_provider) | default('basic') }}"
     auth_lldap: "{{ auth.lldap | default(auth_lldap) | default(false) | bool }}"
-  tags: [auth]
-
-# Declarative OIDC clients + per-client plain secrets. Shared with
-# roles/deploy (tag [deploy]) so `.env` renders the same facts on every run.
-- name: Resolve authelia_oidc_clients and client secrets
-  ansible.builtin.import_tasks: ../../../tasks/authelia_oidc_resolve.yml
-  tags: [auth]
-
-# Access-control rules + file-backend users from stack.yaml. Password hashes
-# come from secrets.yml (authelia_user_password_hashes), handled in roles/authelia.
-- name: Resolve Authelia access control and file-backend users from stack.yaml
-  ansible.builtin.set_fact:
-    authelia_access_control_default_policy: "{{ auth.access_control.default_policy | default('one_factor') }}"
-    authelia_access_control_rules: "{{ auth.access_control.rules | default([]) }}"
-    authelia_users: "{{ auth.users | default([]) }}"
-  when: auth_provider == "authelia"
   tags: [auth]
 
 - name: Auth provider none — no auth containers
@@ -64,19 +48,6 @@
         owner: "{{ drayve_user }}"
         group: "{{ drayve_group }}"
         mode: "0600"
-
-- name: Auth provider authelia — full SSO setup
-  when: auth_provider == "authelia"
-  tags: [auth]
-  block:
-    - name: Include lldap role
-      ansible.builtin.include_role:
-        name: lldap
-      when: auth_lldap | bool
-
-    - name: Include authelia role
-      ansible.builtin.include_role:
-        name: authelia
 
 - name: Auth provider authentik — enterprise SSO
   when: auth_provider == "authentik"

@@ -80,8 +80,8 @@ def test_traefik_has_authentik_middleware(host):
 
 
 def test_no_stale_auth_middleware(host):
-    """No authelia or basic auth middleware should be present."""
-    for name in ["auth-basic.yml", "auth-authelia.yml", "auth-none.yml"]:
+    """No basic or none auth middleware should be present."""
+    for name in ["auth-basic.yml", "auth-none.yml"]:
         f = host.file(
             f"/opt/drayve/deploy/stack/traefik/config/dynamic/{name}"
         )

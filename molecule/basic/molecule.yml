@@ -1,5 +1,5 @@
 ---
-# Test: basic auth + full monitoring (no Authelia/LLDAP).
+# Test: basic auth + full monitoring (no LLDAP).
 # Larger host than the shared default in .config/molecule/config.yml
 # (cx33 = 4 vCPU / 8 GiB; the Incus VM gets the same via cpus/memory).
 platforms:
@@ -42,7 +42,7 @@ provisioner:
           - { port: "443", proto: "tcp" }
         ssh_password_auth: "no"
         ssh_root_login: "prohibit-password"
-        # Auth: basic (no Authelia, no LLDAP)
+        # Auth: basic (no LLDAP)
         auth_provider: basic
         auth_lldap: false
         # Monitoring: full

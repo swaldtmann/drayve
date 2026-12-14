@@ -39,7 +39,7 @@ provider:
   type: manual          # manual (existing server) | hetzner (auto-provision)
 
 auth:
-  provider: basic       # none | basic | authelia
+  provider: basic       # none | basic | authentik | authentik_remote
 
 monitoring:
   profile: full         # full (~800MB) | light (~50MB) | none
@@ -64,7 +64,7 @@ backup:
 | **Grafana** | 7 dashboards: stack, host, containers, traefik, logs, crowdsec, backup |
 | **Prometheus** | Metrics collection |
 | **Loki + Alloy** | Log aggregation |
-| **Basic Auth / Authelia** | Authentication layer (with optional LLDAP backend) |
+| **Basic Auth / Authentik** | Authentication layer |
 | **Landing Page** | Service overview, auto-generated from Docker labels at deploy time |
 
 ## Make targets
@@ -211,7 +211,7 @@ See [docs/configuration.md](docs/configuration.md#extra_files) for the full refe
 ## Examples
 
 - `examples/stack-minimal.yaml` — Basic auth, light monitoring, quickstart secrets
-- `examples/stack-full.yaml` — Authelia + LLDAP, full monitoring, SOPS secrets
+- `examples/stack-full.yaml` — Authentik, full monitoring, SOPS secrets
 
 ## Testing
 
@@ -227,7 +227,6 @@ Role and integration tests use [Molecule](https://molecule.readthedocs.io/) — 
 | `integration` | basic | full | Full stack test |
 | `light` | basic | light | Minimal monitoring |
 | `auth-none` | none | full | No authentication |
-| `authelia` | authelia | full | Authelia + LLDAP |
 | `authentik` | authentik | full | Authentik OIDC |
 | `backup` | basic | full | Borgmatic backup |
 | `sops` | basic | full | SOPS secrets |

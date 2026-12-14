@@ -130,7 +130,7 @@
     lldap_users: "{{ auth.lldap_users | default(lldap_users) | default([]) }}"
     lldap_admin_email: "{{ lldap_admin_email | default('admin@' ~ drayve_domain) }}"
     lldap_verbose: "{{ lldap_verbose | default(false) | bool }}"
-  when: auth_provider == 'authelia'
+  when: auth_provider == 'authentik'
   tags: [deploy]
 
 - name: Verify htpasswd exists (basic auth)
@@ -324,7 +324,7 @@
 # A tag-scoped run without the `secrets` tag (e.g. --tags monitoring,deploy)
 # skips that task silently, and env.j2 below would then template every
 # secret with Jinja default('') — .env gets overwritten empty, lldap/
-# Authelia crash on the next `docker compose up`.
+# authentik crash on the next `docker compose up`.
 # Re-stat secrets.yml here (cheap, independent of whether the secrets role
 # ran this pass) and fail before the write.
 - name: Check for host secrets file (cross-tag guard)
@@ -344,19 +344,11 @@
       deploy/{{ inventory_hostname }}/secrets.yml exists, but the role
       secrets (task "Set secret variables", tag [secrets]) did not set
       anything in this run. `.env` would now be overwritten with empty
-      secret values (Jinja default('')) — lldap/Authelia crash on the
+      secret values (Jinja default('')) — lldap/authentik crash on the
       next `docker compose up`.
 
       Fix: `--tags secrets,deploy` instead of `--tags deploy` alone, or run the
       full play without tag scoping.
-  tags: [deploy]
-
-# Client list + client secrets behind AUTHELIA_OIDC_<ID>_SECRET in env.j2.
-# Resolved here as well (not only in roles/auth, tag [auth]) so a tag-scoped
-# run such as `--tags secrets,deploy` does not render those lines empty.
-# Fails (client id only) if a configured client has no secret.
-- name: Resolve authelia_oidc_clients and client secrets for .env
-  ansible.builtin.import_tasks: ../../../tasks/authelia_oidc_resolve.yml
   tags: [deploy]
 
 # env.override is resolved BEFORE "Template .env" and rendered into the same
@@ -497,15 +489,11 @@
   delay: 20
   tags: [deploy]
 
-# === Pre-deploy: lldap first, so the Authelia bind user exists before Authelia starts ===
-# On a first deploy the full `compose up` below would start Authelia while the
-# bind user (uid=authelia) does not exist yet: startup check fails with LDAP
-# code 49 and the container crash-loops. `depends_on: service_healthy` does not
-# help, lldap is healthy before the user exists. So: start only lldap, wait,
-# verify the admin password (readable error), ensure the bind user, THEN the
-# full compose up. Tags match "Docker compose up" so `--tags secrets,deploy`
-# takes this along. Idempotent: lldap already running -> no change.
-- name: Start lldap first (bind user must exist before Authelia starts)
+# === Pre-deploy: start lldap first, wait healthy, verify the admin password ===
+# Readable error before the full compose up. Tags match "Docker compose up" so
+# `--tags secrets,deploy` takes this along. Idempotent: lldap already running
+# -> no change.
+- name: Start lldap first
   ansible.builtin.command:
     cmd: docker compose up -d lldap
     chdir: "{{ drayve_deploy_dir }}"
@@ -513,21 +501,14 @@
   become_user: "{{ drayve_user }}"
   register: lldap_prestart
   changed_when: "'Created' in lldap_prestart.stderr or 'Recreated' in lldap_prestart.stderr"
-  when: auth_provider == 'authelia' and (auth_lldap | default(false) | bool)
+  when: auth_provider == 'authentik' and (auth_lldap | default(false) | bool)
   tags: [deploy]
 
 - name: Pre-deploy lldap (wait healthy, verify admin password)
   ansible.builtin.include_role:
     name: lldap
     tasks_from: ready
-  when: auth_provider == 'authelia' and (auth_lldap | default(false) | bool)
-  tags: [deploy]
-
-- name: Pre-deploy authelia (LLDAP bind user)
-  ansible.builtin.include_role:
-    name: authelia
-    tasks_from: bind-user
-  when: auth_provider == 'authelia' and (auth_lldap | default(false) | bool)
+  when: auth_provider == 'authentik' and (auth_lldap | default(false) | bool)
   tags: [deploy]
 
 # --- Recreate-reason diagnostics (read-only, never changed, never failed) ---
@@ -588,7 +569,7 @@
   # is restarted without any config change (depends_on:service_healthy
   # is re-evaluated on every 'up' and can simply restart an already
   # correct container on a health-poll race). Only 'Created'/'Recreated' show
-  # real drift (molecule (authelia) idempotence flake).
+  # real drift (molecule idempotence flake).
   changed_when: "'Created' in compose_up.stderr or 'Recreated' in compose_up.stderr"
   register: compose_up
   tags: [deploy]
@@ -625,30 +606,13 @@
   when: (traefik_config.changed | default(false)) or (crowdsec_middleware.changed | default(false))
   tags: [deploy, traefik]
 
-- name: Force-recreate Authelia on config or users change
-  # Also on a changed users file (file backend): a removed user / dropped
-  # group / new hash must apply for sure, not only if the file watcher fires.
-  # Skipped when the compose up above already created/recreated authelia in
-  # this run (e.g. the mount layout change): the new container reads the
-  # already-written files, a second recreate would only be a second logout.
-  ansible.builtin.command:
-    cmd: docker compose up -d --force-recreate authelia
-    chdir: "{{ drayve_deploy_dir }}"
-  become: true
-  become_user: "{{ drayve_user }}"
-  when:
-    - auth_provider == 'authelia'
-    - (authelia_config.changed | default(false)) or (authelia_users_file.changed | default(false))
-    - not ((compose_up.stderr | default('')) is search('Container authelia\s+(Created|Recreated)'))
-  tags: [deploy, authelia]
-
 - name: Force-recreate Prometheus on config change
   # Prometheus mounts prometheus.yml as a single-file bind mount. The template
   # task replaces it via atomic write+rename (new inode) — a running
   # container keeps the old inode bound and a "/-/reload" API call re-reads
   # the (from its view unchanged) old file, so scrape-config/alert changes
   # silently never take effect until the container is recreated. Same
-  # force-recreate pattern as Traefik/Authelia/CrowdSec above. Found live on
+  # force-recreate pattern as Traefik/CrowdSec above. Found live on
   # a rollout: rendered config on disk
   # was correct, running container still scraped the pre-deploy job list.
   ansible.builtin.command:
@@ -771,7 +735,7 @@
   ansible.builtin.include_role:
     name: lldap
     tasks_from: post-deploy
-  when: auth_provider == 'authelia' and (auth_lldap | default(false) | bool)
+  when: auth_provider == 'authentik' and (auth_lldap | default(false) | bool)
   tags: [deploy, lldap]
 
 - name: Post-deploy authentik (bootstrap)

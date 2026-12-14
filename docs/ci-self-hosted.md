@@ -127,8 +127,8 @@ Notes:
 - `test.yml` does not need VMs, but runs on the same runner, so it also pays the reset overhead.
 - In the matrix workflow a red scenario does not stop the others in its job; the step fails at the end
   with the list of failed scenarios. `max-parallel` is 1, because there is only one runner.
-- The slowest scenario (`authelia-file`, about an hour, it redeploys several times) sits in the group
-  without the Authentik stacks, to keep both jobs well below the job time limit.
+- `upgrade` (two converges) sits in the group without the Authentik stacks, to keep both jobs
+  well below the job time limit.
 - A red run of `test.yml` on a push to `main` sends one chat message to the maintainer (the notifier
   is `scripts/notify-ci-failure.sh`, configured through a repository secret and variable). Pull
   requests and tags stay silent. A CI UI alone is a pull surface; a red `main` went unnoticed for a

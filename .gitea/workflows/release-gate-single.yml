@@ -7,14 +7,14 @@ name: Release Gate — Single (manual)
 # Runs on the self-hosted runner VM (one job per cycle, Incus test VM nested in
 # it, see docs/testing.md). Tests only: no cloud credentials.
 #
-# Pick one of: basic | auth-none | authelia | authelia-file | authentik
+# Pick one of: basic | auth-none | authentik
 #              | authentik-ldap | light | sops | backup | backup-kedge | integration
 #              | upgrade
 #
 # `upgrade` converges a previous release first (tag from the optional input
 # `upgrade_from`; default: the newest release tag), then this branch on top.
 #
-# For a full gate (all 12 scenarios) push a v* tag — see release-gate-matrix.yml.
+# For a full gate (all 10 scenarios) push a v* tag — see release-gate-matrix.yml.
 
 on:
   workflow_dispatch:
@@ -27,8 +27,6 @@ on:
         options:
           - basic
           - auth-none
-          - authelia
-          - authelia-file
           - authentik
           - authentik-ldap
           - light

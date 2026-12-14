@@ -200,14 +200,6 @@ test-integration: _require-test-driver  ## Full stack integration test (Incus VM
 	@echo "==> Running integration test (creates a test VM)"
 	@$(MOLECULE) test -s integration
 
-test-authelia: _require-test-driver  ## Authelia + LLDAP integration test (Incus VM; Hetzner needs HCLOUD_TOKEN)
-	@echo "==> Running Authelia integration test (creates a test VM)"
-	@$(MOLECULE) test -s authelia
-
-test-authelia-file: _require-test-driver  ## Authelia file-backend sign-in test: login, 2FA, access rules, redeploys (Incus VM, ~1 h; Hetzner needs HCLOUD_TOKEN)
-	@echo "==> Running Authelia file-backend sign-in test (creates a test VM)"
-	@$(MOLECULE) test -s authelia-file
-
 test-authentik: _require-test-driver  ## Authentik integration test (Incus VM; Hetzner needs HCLOUD_TOKEN)
 	@echo "==> Running Authentik integration test (creates a test VM)"
 	@$(MOLECULE) test -s authentik

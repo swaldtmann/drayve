@@ -1,15 +1,14 @@
 name: Release Gate — Matrix (tag-push)
 
-# Real-VM molecule scenarios on tag-push (v*). All 12 scenarios run, on Incus
+# Real-VM molecule scenarios on tag-push (v*). All 10 scenarios run, on Incus
 # test VMs nested inside the self-hosted runner VM (default molecule driver, see
 # docs/testing.md). Tests only: no cloud credentials, no deploy, no release.
 #
 # The runner takes exactly ONE job per cycle and is reset afterwards (~140 s
 # overhead per job), so scenarios are not one job each. They run one after the
-# other inside a job; two jobs (5 + 7 scenarios) keep each job below the
-# runner's 2 h job timeout. authelia-file (about an hour: it redeploys five
-# times) sits in g2, the group without the Authentik stacks. `upgrade` (two
-# converges, ~15 min) joins g2 too: the Authentik groups are the longer ones.
+# other inside a job; two jobs (4 + 6 scenarios) keep each job below the
+# runner's 2 h job timeout. `upgrade` (two converges, ~15 min) sits in g2, the
+# group without the Authentik stacks: the Authentik groups are the longer ones.
 #
 # For single-scenario manual runs use release-gate-single.yml (workflow_dispatch).
 #
@@ -70,9 +69,9 @@ jobs:
         # `name` goes into WORKDIR (no spaces), `group` is the scenario list.
         include:
           - name: g1
-            group: "basic auth-none authelia authentik authentik-ldap"
+            group: "basic auth-none authentik authentik-ldap"
           - name: g2
-            group: "light sops backup backup-kedge integration authelia-file upgrade"
+            group: "light sops backup backup-kedge integration upgrade"
 
     steps:
       - name: Checkout

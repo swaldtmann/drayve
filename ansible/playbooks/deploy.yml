@@ -25,7 +25,7 @@
     - name: Drayve preflight — required deployment variables
       ansible.builtin.import_tasks: ../tasks/preflight_vars.yml
 
-    - name: Drayve auth preflight — Authelia settings consistent
+    - name: Drayve auth preflight — auth settings consistent
       ansible.builtin.import_tasks: ../tasks/auth_preflight.yml
 
     - name: Check that the drayve user exists on the target

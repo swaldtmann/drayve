@@ -55,7 +55,7 @@ provider:
   type: manual        # use existing server
 
 auth:
-  provider: basic     # none | basic | authelia
+  provider: basic     # none | basic | authentik | authentik_remote
 
 monitoring:
   profile: light      # full | light | none
@@ -88,7 +88,7 @@ This will:
 2. Install packages, configure firewall (UFW), harden SSH
 3. Install Docker (creates the `drayve` user)
 4. Deploy Traefik (reverse proxy + automatic TLS via Let's Encrypt)
-5. Set up authentication (basic auth or Authelia)
+5. Set up authentication (basic auth or Authentik)
 6. Deploy monitoring stack (Grafana, Prometheus, Loki — depending on profile)
 7. Deploy CrowdSec (intrusion detection)
 
@@ -98,7 +98,7 @@ After provisioning, your services are available at:
 - `https://shop.example.com` — Landing page
 - `https://grafana.shop.example.com` — Grafana dashboards (if monitoring: full)
 - `https://traefik.shop.example.com` — Traefik dashboard
-- `https://auth.shop.example.com` — Authelia login (if auth: authelia)
+- `https://auth.shop.example.com` — Authentik login (if auth: authentik)
 
 ## First login
 
@@ -115,17 +115,9 @@ auth_basic_password: "..."
 
 Your browser will show a standard HTTP auth prompt.
 
-### Authelia + LLDAP
+### Authentik
 
-Authelia authenticates against LLDAP (a lightweight LDAP server). The default admin user is `admin` — the password is in `deploy/<name>/secrets.yml`:
-
-```yaml
-lldap_admin_password: "..."
-```
-
-Use this to log in at `https://auth.<domain>/`. After login, you're redirected to the page you originally requested.
-
-**To create additional users:** Define them in your `stack.yaml` and re-deploy — see [Configuration](configuration.md).
+The initial admin password is in `deploy/<name>/secrets.yml` (`authentik_bootstrap_password`). Log in at `https://auth.<domain>/`. After login, you're redirected to the page you originally requested.
 
 ## Files overview
 
@@ -135,7 +127,7 @@ After `make provision`, your host directory contains:
 deploy/webshop/
 ├── stack.yaml              # What to deploy (auth, monitoring, domain, ...)
 └── secrets.yml             # Auto-generated passwords (quickstart mode)
-                            # Contains: LLDAP, Authelia, Grafana, CrowdSec secrets
+                            # Contains: Authentik, Grafana, CrowdSec secrets
 ```
 
 | File | Managed by | Contains |
@@ -250,7 +242,7 @@ For Hetzner: backs up `acme.json` from the server to `/tmp/<name>-acme.json`, de
 | Loki + Alloy | Log aggregation |
 | cAdvisor | Container metrics |
 | node_exporter | Host metrics |
-| Basic Auth / Authelia | Authentication layer |
+| Basic Auth / Authentik | Authentication layer |
 | Landing Page | Service overview, auto-generated from Docker labels |
 
 ## Next steps

@@ -3,12 +3,6 @@
 
 # === Auth: none ===
 
-def test_no_authelia_container(host):
-    """Authelia should NOT be running."""
-    cmd = host.run("docker ps --filter name=authelia --format '{{.Names}}'")
-    assert cmd.stdout.strip() == ""
-
-
 def test_no_lldap_container(host):
     """LLDAP should NOT be running."""
     cmd = host.run("docker ps --filter name=lldap --format '{{.Names}}'")
@@ -30,8 +24,8 @@ def test_auth_none_middleware(host):
 
 
 def test_no_stale_auth_middleware(host):
-    """No basic/authelia/authentik auth middleware should be present."""
-    for name in ["auth-basic.yml", "auth-authelia.yml", "auth-authentik.yml"]:
+    """No basic/authentik auth middleware should be present."""
+    for name in ["auth-basic.yml", "auth-authentik.yml"]:
         f = host.file(
             f"/opt/drayve/deploy/stack/traefik/config/dynamic/{name}"
         )
@@ -61,7 +55,6 @@ def test_compose_file(host):
 def test_no_auth_in_compose(host):
     """Compose should not contain any auth service."""
     f = host.file("/opt/drayve/deploy/stack/docker-compose.yml")
-    assert not f.contains("  authelia:")
     assert not f.contains("  authentik-server:")
     assert not f.contains("  lldap:")
 

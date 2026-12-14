@@ -71,7 +71,6 @@ def _compose(ansible_jinja_env, source: str | None = None, **ctx: object) -> str
         "drayve_hosts": default_hosts("example.com"),
         "mem_traefik": "128m",
         "mem_grafana": "256m",
-        "mem_authelia": "128m",
         "grafana_image": "grafana/grafana:12.4.12",
         "traefik_certresolver": "letsencrypt",
         "auth_lldap": True,

@@ -85,7 +85,7 @@ def test_load_allowlist_empty_dir(tmp_path):
 
 NOW = datetime(2026, 6, 17, 12, 0, 0, tzinfo=timezone.utc)
 THRESHOLD = timedelta(hours=4)
-ALLOW = {"test-basic", "test-authelia"}
+ALLOW = {"test-basic", "test-authentik"}
 
 
 def test_select_orphans_old_and_in_allowlist_is_reaped():
@@ -104,7 +104,7 @@ def test_select_orphans_name_not_in_allowlist_is_spared():
 
 
 def test_select_orphans_exactly_at_threshold_is_reaped():
-    srv = FakeServer("test-authelia", NOW - timedelta(hours=4))
+    srv = FakeServer("test-authentik", NOW - timedelta(hours=4))
     assert reaper.select_orphans([srv], ALLOW, THRESHOLD, NOW) == [srv]
 
 
@@ -120,7 +120,7 @@ def test_select_orphans_none_created_is_skipped():
 
 def test_select_orphans_mixed_set():
     keep_young = FakeServer("test-basic", NOW - timedelta(hours=1), sid=1)
-    reap_old = FakeServer("test-authelia", NOW - timedelta(hours=10), sid=2)
+    reap_old = FakeServer("test-authentik", NOW - timedelta(hours=10), sid=2)
     foreign = FakeServer("test-unknown", NOW - timedelta(days=5), sid=3)
     result = reaper.select_orphans([keep_young, reap_old, foreign], ALLOW, THRESHOLD, NOW)
     assert result == [reap_old]

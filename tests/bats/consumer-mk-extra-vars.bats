@@ -41,23 +41,9 @@ all:
           drayve_hostname: test-target
 EOF
 
-    # authelia without lldap uses the file user backend (v0.8.12): validate aborts
-    # without at least one auth.users entry and a matching argon2 hash in the
-    # host secrets. Dummy values, never used against a real service.
     cat > "${FIXTURE}/stack.yaml" <<EOF
 auth:
-  provider: authelia
-  users:
-    - name: tester
-      displayname: Tester
-      email: tester@test.invalid
-      groups: [admins]
-EOF
-
-    mkdir -p "${FIXTURE}/deploy/test-target"
-    cat > "${FIXTURE}/deploy/test-target/secrets.yml" <<'EOF'
-authelia_user_password_hashes:
-  tester: "$argon2id$v=19$dummy"
+  provider: basic
 EOF
 
     cat > "${FIXTURE}/override.yml" <<EOF
@@ -85,7 +71,7 @@ teardown() {
     cd "${FIXTURE}"
     run make deploy-check-fast
     [ "$status" -eq 0 ]
-    [[ "$output" == *"auth          = authelia"* ]]
+    [[ "$output" == *"auth          = basic"* ]]
 }
 
 @test "deploy-check-fast WITH EXTRA_ANSIBLE_VARS validates against the override, not stack.yaml" {
@@ -93,7 +79,7 @@ teardown() {
     run make deploy-check-fast EXTRA_ANSIBLE_VARS="-e @${FIXTURE}/override.yml"
     [ "$status" -eq 0 ]
     [[ "$output" == *"auth          = none"* ]]
-    [[ "$output" != *"auth          = authelia"* ]]
+    [[ "$output" != *"auth          = basic"* ]]
 }
 
 @test "deploy-check passes EXTRA_ANSIBLE_VARS through to the Ansible command line" {

@@ -71,45 +71,6 @@
       <p>{{ ansible_host | default('') }} &mdash; Managed by Drayve</p>
     </header>
 
-{% if auth_provider == 'authelia' %}
-    <section>
-      <h2>Auth</h2>
-      <div class="grid">
-        <a href="https://{{ drayve_hosts.auth }}" target="_blank" class="card">
-          <div class="card-header">
-            <div class="card-title"><span class="icon">&#x1F510;</span><h3>Authelia</h3></div>
-            <span class="badge">auth</span>
-          </div>
-          <p>Login &amp; Single Sign-On</p>
-        </a>
-{% if auth_lldap | default(false) | bool %}
-        <a href="https://{{ drayve_hosts.ldap }}" target="_blank" class="card">
-          <div class="card-header">
-            <div class="card-title"><span class="icon">&#x1F465;</span><h3>LLDAP</h3></div>
-            <span class="badge">ldap</span>
-          </div>
-          <p>User directory &amp; groups</p>
-        </a>
-{% endif %}
-      </div>
-    </section>
-{% endif %}
-
-{% if auth_provider == 'authelia_remote' %}
-    <section>
-      <h2>Auth</h2>
-      <div class="grid">
-        <a href="{{ auth.remote.portal_url }}" target="_blank" class="card">
-          <div class="card-header">
-            <div class="card-title"><span class="icon">&#x1F510;</span><h3>Authelia</h3></div>
-            <span class="badge">auth</span>
-          </div>
-          <p>Login &amp; Single Sign-On (remote host)</p>
-        </a>
-      </div>
-    </section>
-{% endif %}
-
 {% if auth_provider == 'authentik_remote' and (auth.remote.portal_url | default('')) %}
     <section>
       <h2>Auth</h2>

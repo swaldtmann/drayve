@@ -40,7 +40,7 @@ monitoring_loki_retention_period: "168h"
 monitoring_loki_max_entries_limit_per_query: 5000
 monitoring_loki_max_query_series: 500
 
-# Grafana /api/health without Authelia/basic auth for these sources only
+# Grafana /api/health without Authentik/basic auth for these sources only
 # (list of IPs/CIDRs), e.g. for an external monitoring probe. Empty (default):
 # no extra router, nothing changes. When set, an extra Traefik router matches
 # exactly Host(grafana.<domain>) && Path(`/api/health`) (no prefix), carries an
