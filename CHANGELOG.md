@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Default `mem_cadvisor` raised from `64m` to `192m`. 64m ran into a memcg-OOM restart loop on every `full` monitoring host (~25 containers; prod-lancre: 14,473 restarts in 9 days); 192m runs stable on prod-cloud since 2026-09 and on prod-lancre since 2026-12-15. Sites that set `mem_cadvisor` themselves are unaffected; the Molecule scenarios keep their explicit `64m`.
+
 ## [0.16.0] - 2026-12-15
 
 ### Removed

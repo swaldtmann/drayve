@@ -124,7 +124,9 @@ mem_lldap: 128m
 mem_prometheus: 512m
 mem_grafana: 256m
 mem_node_exporter: 32m
-mem_cadvisor: 64m
+# cadvisor: 64m = memcg-OOM restart loop on every `full` host (~25 containers): prod-cloud 2026-09 (EWH-W-173),
+# prod-lancre 2026-12-15 (14,473 restarts). Both run stable at 192m (~43 MB anon + reclaimable slab from disk scan).
+mem_cadvisor: 192m
 mem_loki: 1g
 mem_alloy: 128m
 # authentik-server: ~700 MiB resident, plus the bootstrap's `docker exec` Django shell in the same cgroup
