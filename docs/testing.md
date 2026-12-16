@@ -135,6 +135,37 @@ when a push to `main` is red. It needs the repo secret `SLACK_BOT_TOKEN` and the
 repo variable `SLACK_CHANNEL` (Slack channel ID). There is no built-in channel:
 without `SLACK_CHANNEL` the script exits non-zero with a message.
 
+## Final release tag: skipping the repeated matrix
+
+The release flow is `vX.Y.Z-rcN` -> full matrix -> CHANGELOG commit -> `vX.Y.Z`. The final
+tag does not run the matrix a second time if `scripts/release-gate-decide.py` finds that ALL of
+this holds:
+
+- the tag is final (`vX.Y.Z`, no suffix) and an rc tag of the same version exists (the highest
+  one counts, numerically: `rc10` > `rc9`);
+- that rc commit is an ancestor of the final commit;
+- the diff rc..final touches documentation only: `CHANGELOG.md` and other `*.md` in the repo
+  root, and everything under `docs/` (a rename counts with both paths);
+- the gate run of exactly that rc commit succeeded for **both** groups g1 and g2. Source: the
+  commit statuses Forgejo Actions writes per job, context
+  `<workflow name> / molecule (<scenarios>, g1) (push)`, read with
+  `GET /api/v1/repos/{owner}/{repo}/commits/{sha}/status` and the automatic job token. A status
+  that is missing, pending, failed, skipped or cancelled is not green; the mere existence of the
+  rc tag proves nothing.
+
+Any doubt runs the full matrix: API unreachable or broken JSON, no history in the checkout,
+an unknown path in the diff, any error in the script. An rc tag always runs the full matrix.
+The decision and its reason (rc tag, commit, changed files) are printed in the job log, step
+"Decide whether the final tag may skip the matrix". A skipped run still shows both jobs
+as green, with all other steps skipped.
+
+**Forcing the full run for a final tag:** dispatch the workflow on the tag ref
+(`workflow_dispatch`, `groups=all`; see the header of `release-gate-matrix.yml` for the API
+call). `workflow_dispatch` never skips, it runs what was selected.
+
+Run the script's tests: `uv run --with pyyaml --with pytest --with pytest-cov python -m pytest
+tests/python/test_release_gate_decide.py --cov=scripts --cov-report=term-missing`.
+
 ## Self-hosted CI
 
 How the CI runner is built and what the workflows run: [ci-self-hosted.md](ci-self-hosted.md).
