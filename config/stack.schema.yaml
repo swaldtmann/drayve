@@ -214,7 +214,7 @@ properties:
           - full
           - light
           - none
-        default: full
+        default: none
       # A-la-carte overrides (optional, override profile defaults)
       grafana:
         type: boolean

@@ -9,7 +9,7 @@
 # === Resolve profile from stack.yaml or flat var ===
 - name: Resolve monitoring profile
   ansible.builtin.set_fact:
-    _monitoring_profile: "{{ monitoring.profile | default(monitoring_profile) | default('full') }}"
+    _monitoring_profile: "{{ monitoring.profile | default(monitoring_profile) | default('none') }}"
   tags: [monitoring]
 
 # === Resolve effective flags ===

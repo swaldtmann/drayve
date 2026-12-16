@@ -1,4 +1,4 @@
-# Minimal Drayve stack — basic auth, light monitoring, no backup.
+# Minimal Drayve stack — basic auth, no monitoring, no backup.
 # This is the smallest useful configuration.
 
 drayve_version: "0.1.0"
@@ -15,7 +15,7 @@ auth:
   provider: basic
 
 monitoring:
-  profile: light
+  profile: none
 
 secrets:
   mode: quickstart

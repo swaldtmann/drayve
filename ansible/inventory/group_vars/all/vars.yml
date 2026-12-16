@@ -67,7 +67,7 @@ landing_domain: ""
 auth_provider: basic
 
 # === Monitoring ===
-monitoring_profile: full
+monitoring_profile: none
 
 # === Security ===
 crowdsec_enabled: true

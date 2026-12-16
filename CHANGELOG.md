@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Release gate: the final tag `vX.Y.Z` no longer repeats the full Molecule matrix if the highest rc tag of that version was green for both groups (g1 and g2, read from the Forgejo commit statuses of exactly that commit), is an ancestor, and only documentation changed since (`CHANGELOG.md`, root `*.md`, `docs/`). Any doubt runs the full matrix, rc tags always run it, and `workflow_dispatch` on the tag ref forces it. Decision and reason are in the job log (`scripts/release-gate-decide.py`, `docs/testing.md`).
 
 ### Changed
+- **BREAKING:** The default monitoring profile is now `none` (was `full`). A site whose `stack.yaml` has no `monitoring.profile` no longer gets Grafana, Prometheus, Loki, Alloy, cAdvisor and node_exporter. **Migration:** sites that relied on the default set `monitoring.profile: full` explicitly before updating; sites that already set a profile are unaffected. The templates for new sites (`examples/stack-minimal.yaml`, used by `make init`, and `deploy/_example/stack.yaml`) also use `none`; the minimal one used `light` without a `loki_url`, so Alloy had no reachable target.
 - Default `mem_cadvisor` raised from `64m` to `192m`. 64m ran into a memcg-OOM restart loop on every `full` monitoring host (~25 containers; prod-lancre: 14,473 restarts in 9 days); 192m runs stable on prod-cloud since 2026-09 and on prod-lancre since 2026-12-15. Sites that set `mem_cadvisor` themselves are unaffected; the Molecule scenarios keep their explicit `64m`.
 
 ## [0.16.0] - 2026-12-15

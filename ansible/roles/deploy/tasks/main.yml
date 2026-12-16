@@ -8,7 +8,7 @@
 # Ensure monitoring_services is set even if monitoring role didn't run (e.g. tag-only deploy)
 - name: Resolve monitoring profile for deploy
   ansible.builtin.set_fact:
-    _deploy_mon_profile: "{{ monitoring.profile | default(monitoring_profile) | default('full') }}"
+    _deploy_mon_profile: "{{ monitoring.profile | default(monitoring_profile) | default('none') }}"
   when: monitoring_services is not defined
   tags: [deploy]
 

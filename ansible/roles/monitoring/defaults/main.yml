@@ -1,6 +1,7 @@
 ---
-# Profile: full | light | none
-monitoring_profile: full
+# Profile: full | light | none. Opt-in: a site without monitoring.profile gets no
+# monitoring containers.
+monitoring_profile: none
 
 # A-la-carte overrides (optional, override profile defaults)
 # Set to true/false to force on/off regardless of profile.

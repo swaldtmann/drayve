@@ -17,7 +17,7 @@ auth:
   provider: basic                   # none | basic | authentik | authentik_remote
 
 monitoring:
-  profile: full                     # full (~800MB) | light (~50MB) | none
+  profile: none                     # none | light (~50MB, needs loki_url) | full (~800MB)
 
 security:
   crowdsec: true                    # intrusion detection + Traefik bouncer

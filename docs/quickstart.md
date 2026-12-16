@@ -58,7 +58,7 @@ auth:
   provider: basic     # none | basic | authentik | authentik_remote
 
 monitoring:
-  profile: light      # full | light | none
+  profile: none       # none | light (needs loki_url) | full
 
 secrets:
   mode: quickstart    # auto-generate secrets
