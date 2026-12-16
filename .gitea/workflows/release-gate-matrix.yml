@@ -10,6 +10,11 @@ name: Release Gate — Matrix (tag-push)
 # runner's 2 h job timeout. `upgrade` (two converges, ~15 min) sits in g2, the
 # group without the Authentik stacks: the Authentik groups are the longer ones.
 #
+# Skip on the final tag: vX.Y.Z does not repeat the matrix if the highest rc tag of the same
+# version was green for g1 and g2 and only documentation changed since (decision and reason
+# in the step "Decide ..."; scripts/release-gate-decide.py, docs/testing.md). To force the
+# full run for a final tag, dispatch this workflow on the tag ref (inputs groups=all).
+#
 # For single-scenario manual runs use release-gate-single.yml (workflow_dispatch).
 #
 # Re-running one group: the Forgejo API has no rerun endpoint, so this workflow can
@@ -82,8 +87,29 @@ jobs:
           rm -rf "$WORKDIR"
           git -c http.extraheader="Authorization: token ${CI_TOKEN}" clone --depth 1 -b ${GITHUB_REF_NAME} ${{ github.server_url }}/${{ github.repository }}.git "$WORKDIR"
 
+      - name: Decide whether the final tag may skip the matrix
+        id: decide
+        # Only on tag-push; workflow_dispatch always runs what was selected (to force the
+        # full run for a final tag, dispatch this workflow on the tag ref).
+        if: env.GATE_RUN == 'true' && github.event_name != 'workflow_dispatch'
+        # A final tag vX.Y.Z skips the matrix only if the highest rc tag of that version
+        # is an ancestor, rc..final changed documentation only, and the rc run succeeded
+        # for g1 and g2 (commit statuses via the Forgejo API). Any doubt = run. The
+        # decision and its reason are in this log. scripts/release-gate-decide.py
+        run: |
+          cd "$WORKDIR"
+          auth="Authorization: token ${CI_TOKEN}"
+          git -c http.extraheader="$auth" fetch -q --unshallow --tags origin \
+            || echo "could not fetch history and tags; the script will fall back to the full matrix"
+          python3 scripts/release-gate-decide.py --tag "$GITHUB_REF_NAME" \
+            --repo "${{ github.repository }}" --api-url "${{ github.server_url }}/api/v1" \
+            --workflow-name "${{ github.workflow }}" \
+            || { echo "decision script failed -> full matrix"; echo "run=true" >> "$GITHUB_OUTPUT"; }
+        env:
+          CI_TOKEN: ${{ github.token }}
+
       - name: Fetch the baseline tag of the upgrade scenario
-        if: env.GATE_RUN == 'true'
+        if: env.GATE_RUN == 'true' && steps.decide.outputs.run != 'false'
         # The checkout is shallow and has no tags. `upgrade` converges the release
         # before this tag first, so resolve it (scripts/upgrade-from-tag.sh) and fetch
         # that one tag. Only needed in the group that runs `upgrade`.
@@ -100,14 +126,14 @@ jobs:
           echo "upgrade baseline: ${tag}"
 
       - name: Install dependencies
-        if: env.GATE_RUN == 'true'
+        if: env.GATE_RUN == 'true' && steps.decide.outputs.run != 'false'
         run: |
           cd "$WORKDIR"
           python3 -m pip install -q --break-system-packages -r requirements.txt
           ansible-galaxy collection install -r ansible/requirements.yml
 
       - name: Run full molecule test_sequence per scenario
-        if: env.GATE_RUN == 'true'
+        if: env.GATE_RUN == 'true' && steps.decide.outputs.run != 'false'
         # Full test_sequence (create+converge+idempotence+verify+destroy). A red
         # scenario does not stop the rest; the step fails at the end if any failed.
         # scripts/molecule-gate-scenario.sh restarts a scenario ONCE if it failed in

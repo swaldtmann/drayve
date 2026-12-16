@@ -60,4 +60,6 @@ def test_every_step_is_gated():
     steps = _wf()["jobs"]["molecule"]["steps"]
     assert steps
     for s in steps:
-        assert s.get("if") == "env.GATE_RUN == 'true'", s["name"]
+        # the steps after `decide` also honour the skip decision of the final tag
+        # (tests/python/test_release_gate_decide.py)
+        assert s.get("if", "").startswith("env.GATE_RUN == 'true'"), s["name"]
