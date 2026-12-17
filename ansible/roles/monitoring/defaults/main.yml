@@ -74,3 +74,38 @@ monitoring_extra_log_files: []
 # {{ drayve_deploy_dir }}/monitoring/node-exporter-textfile, so host-side
 # cron jobs (e.g. backup-freshness signals) can drop .prom files there.
 monitoring_node_exporter_textfile: false
+
+# Alloy write-ahead log for the Loki client. Empty (default): no buffering, the
+# config stays as before. A Go duration (e.g. "48h"): lines that cannot be
+# delivered wait on disk in the alloy_data volume and are sent in order when the
+# receiver answers again; lines older than this are dropped. Keep it below the
+# receiver's retention and below Loki's reject_old_samples_max_age (default 7d).
+monitoring_loki_wal_max_age: ""
+
+# Extra /etc/hosts entries for the alloy container ("name:IP"), for a Loki URL
+# whose name only resolves inside a tunnel or a LAN (e.g. a monitoring centre
+# reached over WireGuard). Empty (default): no extra_hosts key.
+monitoring_alloy_extra_hosts: []
+
+# Loki ingest on a monitoring centre (a host with a local Loki). Off by default.
+# When on, Traefik exposes ONLY `POST /loki/api/v1/push` on
+# monitoring_loki_ingest_host, behind basic auth; every other path or method on
+# that host gets 403 (Loki's read API is never reachable from outside).
+# Users are htpasswd lines (bcrypt or apr1) from secrets.yml
+# (monitoring_loki_ingest_users, roles/secrets), one per sender so each can be
+# revoked alone. Plain passwords never go here.
+monitoring_loki_ingest_enabled: false
+# FQDN of the ingest router. No default: it needs its own DNS record and
+# certificate, so it is named explicitly per site.
+monitoring_loki_ingest_host: ""
+# Traefik entrypoint of the ingest routers: websecure, or an extra entrypoint
+# (traefik_extra_entrypoints) when ingest must be reachable only from a tunnel.
+monitoring_loki_ingest_entrypoint: websecure
+# Optional source allowlist (IPs / CIDRs) in front of the login. Empty: any
+# source may try to log in (rate limit and login still apply).
+monitoring_loki_ingest_allowlist: []
+monitoring_loki_ingest_users: []
+# Largest accepted push body (bytes) and per-source request rate (per second).
+monitoring_loki_ingest_max_body_bytes: 10485760
+monitoring_loki_ingest_rate_average: 20
+monitoring_loki_ingest_rate_burst: 60

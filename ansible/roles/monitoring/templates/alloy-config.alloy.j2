@@ -52,6 +52,16 @@ loki.write "default" {
     }
 {% endif %}
   }
+{% if _alloy_loki_wal_max_age | default('') %}
+
+  // Write-ahead log: lines that cannot be delivered (link down, receiver
+  // restarting) wait on disk (volume alloy_data) and are sent in order once the
+  // receiver answers again. Lines older than max_segment_age are dropped.
+  wal {
+    enabled         = true
+    max_segment_age = "{{ _alloy_loki_wal_max_age }}"
+  }
+{% endif %}
 {% if _alloy_host_label %}
 
   external_labels = {

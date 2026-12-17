@@ -428,6 +428,27 @@ services:
     volumes:
       - ./monitoring/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
       - loki_data:/loki
+{% if monitoring_loki_ingest_enabled | default(false) | bool %}
+    labels:
+      # Ingest for other hosts: ONLY POST /loki/api/v1/push, behind login; the catch-all
+      # router answers 403 for every other path/method on the same host.
+      - "traefik.enable=true"
+      - "traefik.http.services.loki-ingest.loadbalancer.server.port=3100"
+      - "traefik.http.routers.loki-ingest.rule=Host(`{{ monitoring_loki_ingest_host }}`) && Path(`/loki/api/v1/push`) && Method(`POST`)"
+      - "traefik.http.routers.loki-ingest.entrypoints={{ monitoring_loki_ingest_entrypoint }}"
+      - "traefik.http.routers.loki-ingest.tls=true"
+      - "traefik.http.routers.loki-ingest.tls.certresolver={{ traefik_certresolver }}"
+      - "traefik.http.routers.loki-ingest.priority=1000"
+      - "traefik.http.routers.loki-ingest.service=loki-ingest"
+      - "traefik.http.routers.loki-ingest.middlewares={{ 'loki-ingest-allow@file,' if monitoring_loki_ingest_allowlist | default([]) | length > 0 else '' }}loki-ingest-auth@file,loki-ingest-limit@file,loki-ingest-rate@file"
+      - "traefik.http.routers.loki-ingest-deny.rule=Host(`{{ monitoring_loki_ingest_host }}`)"
+      - "traefik.http.routers.loki-ingest-deny.entrypoints={{ monitoring_loki_ingest_entrypoint }}"
+      - "traefik.http.routers.loki-ingest-deny.tls=true"
+      - "traefik.http.routers.loki-ingest-deny.tls.certresolver={{ traefik_certresolver }}"
+      - "traefik.http.routers.loki-ingest-deny.priority=1"
+      - "traefik.http.routers.loki-ingest-deny.service=loki-ingest"
+      - "traefik.http.routers.loki-ingest-deny.middlewares=loki-ingest-deny@file"
+{% endif %}
 {% endif %}
 
 {% if monitoring_services.alloy | default(false) | bool %}
@@ -436,7 +457,13 @@ services:
     container_name: alloy
     restart: unless-stopped
     mem_limit: {{ mem_alloy }}
-    command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+{% if monitoring_alloy_extra_hosts | default([]) | length > 0 %}
+    extra_hosts:
+{% for _h in monitoring_alloy_extra_hosts %}
+      - "{{ _h }}"
+{% endfor %}
+{% endif %}
+    command: run --storage.path=/var/lib/alloy/data{{ ' --stability.level=experimental' if _deploy_alloy_wal_max_age | default('') else '' }} /etc/alloy/config.alloy
     volumes:
       - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - /var/log:/var/log:ro

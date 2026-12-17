@@ -298,6 +298,52 @@ properties:
           description: Absolute file path or glob below /var/log, e.g. /var/log/kedge.log.
           pattern: "^/var/log/"
 
+  monitoring_loki_wal_max_age:
+    type: string
+    description: >
+      Alloy write-ahead log for the Loki client. Empty (default): no buffering.
+      A duration (30m, 48h): undeliverable lines wait on disk and are sent in
+      order once the receiver answers; lines older than this are dropped.
+    pattern: "^([0-9]+(s|m|h))?$"
+
+  monitoring_loki_ingest_enabled:
+    type: boolean
+    default: false
+    description: >
+      Monitoring centre: accept logs from other hosts. Traefik publishes only
+      POST /loki/api/v1/push on monitoring_loki_ingest_host behind basic auth
+      (users: secrets.yml monitoring_loki_ingest_users, htpasswd lines); every
+      other path or method on that host answers 403. Needs a local Loki.
+
+  monitoring_loki_ingest_host:
+    type: string
+    description: FQDN of the Loki ingest router (own DNS record and certificate). Required when ingest is enabled.
+    pattern: "^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+
+  monitoring_loki_ingest_entrypoint:
+    type: string
+    default: websecure
+    description: >
+      Traefik entrypoint of the ingest routers: websecure, a name from
+      traefik_extra_entrypoints, or a comma-separated list of those.
+    pattern: "^[a-z0-9-]+(,[a-z0-9-]+)*$"
+
+  monitoring_alloy_extra_hosts:
+    type: array
+    default: []
+    description: >
+      Extra /etc/hosts entries ("name:IP") for the alloy container, for a Loki URL
+      whose name only resolves inside a tunnel or a LAN.
+    items:
+      type: string
+
+  monitoring_loki_ingest_allowlist:
+    type: array
+    default: []
+    description: Optional source IPs / CIDRs allowed to reach the ingest login (checked before the login).
+    items:
+      type: string
+
   security:
     type: object
     properties:
