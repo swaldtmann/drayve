@@ -1,0 +1,33 @@
+# {{ ansible_managed | default('Managed by Ansible') }}
+# Traefik dynamic config for the Loki ingest routers (docker-compose labels on the loki service).
+http:
+  middlewares:
+    loki-ingest-auth:
+      basicAuth:
+        realm: loki-ingest
+        removeHeader: true
+        users:
+{% for u in monitoring_loki_ingest_users %}
+          - {{ u | to_json }}
+{% endfor %}
+    loki-ingest-limit:
+      buffering:
+        maxRequestBodyBytes: {{ monitoring_loki_ingest_max_body_bytes }}
+    loki-ingest-rate:
+      rateLimit:
+        average: {{ monitoring_loki_ingest_rate_average }}
+        burst: {{ monitoring_loki_ingest_rate_burst }}
+        period: 1s
+    # Everything that is not the push path: nobody passes (loopback only).
+    loki-ingest-deny:
+      ipAllowList:
+        sourceRange:
+          - "127.0.0.1/32"
+{% if monitoring_loki_ingest_allowlist | length > 0 %}
+    loki-ingest-allow:
+      ipAllowList:
+        sourceRange:
+{% for cidr in monitoring_loki_ingest_allowlist %}
+          - {{ cidr | to_json }}
+{% endfor %}
+{% endif %}

@@ -1,0 +1,58 @@
+// Docker container logs + systemd journal -> Loki ingest of a monitoring centre.
+// Settings come from agent.env (LOKI_URL, LOKI_USER, HOST_LABEL); the password is a file, never inline.
+// Host without Docker (e.g. a Proxmox host): delete the three docker blocks.
+
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.relabel.containers.output
+  refresh_interval = "5s"
+  forward_to       = [loki.write.default.receiver]
+}
+
+loki.source.journal "host" {
+  max_age    = "12h"
+  labels     = {job = "journal"}
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = sys.env("LOKI_URL")
+
+    basic_auth {
+      username      = sys.env("LOKI_USER")
+      password_file = "/etc/alloy/loki-password"
+    }
+  }
+
+  // Lines the centre does not accept wait on disk (volume alloy_data) and go out in order afterwards.
+  wal {
+    enabled         = true
+    max_segment_age = "48h"
+  }
+
+  external_labels = {
+    host = sys.env("HOST_LABEL"),
+  }
+}

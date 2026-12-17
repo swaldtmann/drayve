@@ -189,6 +189,24 @@ Alert delivery is off by default. These are plain Ansible variables (set them in
 | `grafana_alert_slack_channel` | — | Slack channel (ID or `#name`) for severity=critical alerts. Required when `grafana_slack_token` (secret) is set |
 | `grafana_alert_slack_username` | `drayve` | Display name the Slack bot posts under |
 
+#### Central log ingest and sender buffer (Ansible variables)
+
+A host with a local Loki can act as a monitoring centre for other hosts; a sender can buffer on disk while the link is down.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `monitoring_loki_wal_max_age` | `""` | Sender: Alloy write-ahead log for the Loki client (`monitoring.loki_wal_max_age` also works). Empty: no buffering. A duration (`48h`): undeliverable lines wait in the `alloy_data` volume and are sent in order after an outage; lines older than this are dropped. Alloy v1.21.3 runs the WAL only at `--stability.level=experimental`; drayve adds the flag to the `alloy` command when this is set. Keep it below the receiver's retention and below Loki's `reject_old_samples_max_age` (7d) |
+| `monitoring_loki_ingest_enabled` | `false` | Centre: publish a Loki ingest through Traefik. Only `POST /loki/api/v1/push` on `monitoring_loki_ingest_host` reaches Loki (basic auth, body and rate limit); every other path or method on that host answers `403`, so Loki's read API is never reachable from outside. Needs a local Loki; the deploy stops without host, entrypoint or users |
+| `monitoring_loki_ingest_host` | `""` | FQDN of the ingest router. Needs its own DNS record and certificate |
+| `monitoring_alloy_extra_hosts` | `[]` | Sender: extra `/etc/hosts` entries (`name:IP`) for the `alloy` container, for an ingest name that resolves only inside a tunnel or LAN |
+| `monitoring_loki_ingest_entrypoint` | `websecure` | Entrypoint(s) of the ingest routers (comma-separated list allowed). Use an extra entrypoint (`traefik_extra_entrypoints`) to make the ingest reachable from a tunnel only |
+| `monitoring_loki_ingest_allowlist` | `[]` | Optional source IPs / CIDRs checked before the login |
+| `monitoring_loki_ingest_users` | `[]` | **Secret** (`secrets.yml`): htpasswd lines `name:<bcrypt or apr1 hash>`, one per sender. Plain passwords and `{SHA}` are refused |
+| `monitoring_loki_ingest_max_body_bytes` | `10485760` | Largest accepted push body |
+| `monitoring_loki_ingest_rate_average` / `_burst` | `20` / `60` | Per-source requests per second |
+
+The sender side is unchanged: `monitoring.loki_url` (`https://<ingest host>/loki/api/v1/push`), `loki_basic_auth_user` and, in `secrets.yml`, `monitoring_loki_basic_auth_password`.
+
 #### Loki limits and Grafana health endpoint (Ansible variables)
 
 | Variable | Default | Description |

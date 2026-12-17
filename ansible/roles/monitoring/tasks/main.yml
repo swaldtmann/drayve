@@ -149,6 +149,45 @@
   register: _loki_config
   tags: [monitoring]
 
+# === Loki ingest for other hosts (monitoring centre) ===
+# Routers are labels on the loki service (docker-compose.yml.j2); the login, the limits
+# and the deny middleware live in a Traefik dynamic file. Fail closed: without a host,
+# without users or with a non-hashed user line nothing is published.
+- name: Assert Loki ingest settings are complete
+  ansible.builtin.assert:
+    that:
+      - _mon_loki | bool
+      - monitoring_loki_ingest_host | regex_search('^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$') is not none
+      - monitoring_loki_ingest_entrypoint | regex_search('^[a-z0-9-]+(,[a-z0-9-]+)*$') is not none
+      - monitoring_loki_ingest_users | length > 0
+      - monitoring_loki_ingest_users | reject('regex', '^[A-Za-z0-9._-]+:\$(2[aby]|apr1)\$.+$') | list | length == 0
+    fail_msg: >-
+      monitoring_loki_ingest_enabled needs a local Loki, monitoring_loki_ingest_host (FQDN),
+      a valid monitoring_loki_ingest_entrypoint and monitoring_loki_ingest_users in
+      secrets.yml: a non-empty list of htpasswd lines "name:<bcrypt or apr1 hash>"
+      (plain passwords and {SHA} are refused).
+    quiet: true
+  when: monitoring_loki_ingest_enabled | bool
+  tags: [monitoring]
+
+- name: Deploy Loki ingest Traefik middlewares
+  ansible.builtin.template:
+    src: loki-ingest.yml.j2
+    dest: "{{ traefik_dynamic_dir }}/loki-ingest.yml"
+    owner: "{{ drayve_user }}"
+    group: "{{ drayve_group }}"
+    mode: "0600"
+  no_log: true
+  when: monitoring_loki_ingest_enabled | bool
+  tags: [monitoring]
+
+- name: Remove Loki ingest Traefik middlewares when ingest is off
+  ansible.builtin.file:
+    path: "{{ traefik_dynamic_dir }}/loki-ingest.yml"
+    state: absent
+  when: not (monitoring_loki_ingest_enabled | bool)
+  tags: [monitoring]
+
 # === Migration guard: Promtail scrape configs are gone ===
 # The old raw Promtail key cannot be translated automatically; fail early with
 # the replacement instead of silently dropping the extra log files.
@@ -188,6 +227,34 @@
 - name: Resolve Alloy external host label
   ansible.builtin.set_fact:
     _alloy_host_label: "{{ monitoring.loki_host_label | default(monitoring_loki_host_label) | default('') }}"
+  when: _mon_alloy
+  tags: [monitoring]
+
+# Optional write-ahead log for the Alloy Loki client. Empty (default) keeps
+# alloy-config.alloy.j2 without a wal block.
+- name: Resolve Alloy Loki write-ahead-log age
+  ansible.builtin.set_fact:
+    _alloy_loki_wal_max_age: "{{ monitoring.loki_wal_max_age | default(monitoring_loki_wal_max_age) | default('') }}"
+  when: _mon_alloy
+  tags: [monitoring]
+
+- name: Assert Alloy WAL age is a Go duration
+  ansible.builtin.assert:
+    that:
+      - _alloy_loki_wal_max_age is match('^[0-9]+(s|m|h)$')
+    fail_msg: "monitoring_loki_wal_max_age must be empty or a duration like 30m / 48h, got: {{ _alloy_loki_wal_max_age }}"
+    quiet: true
+  when: _mon_alloy and (_alloy_loki_wal_max_age | length > 0)
+  tags: [monitoring]
+
+- name: Assert Alloy extra_hosts entries are name:IP
+  ansible.builtin.assert:
+    that:
+      - monitoring_alloy_extra_hosts is sequence
+      - monitoring_alloy_extra_hosts is not string
+      - monitoring_alloy_extra_hosts | reject('regex', '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?:([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9a-f:]*:[0-9a-f:]*)$') | list | length == 0
+    fail_msg: "monitoring_alloy_extra_hosts must be a list of 'name:IP' strings, got: {{ monitoring_alloy_extra_hosts }}"
+    quiet: true
   when: _mon_alloy
   tags: [monitoring]
 
