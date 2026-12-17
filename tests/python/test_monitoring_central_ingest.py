@@ -149,7 +149,9 @@ def test_loki_ingest_push_router_is_post_only_on_the_push_path(compose_env):
 def test_loki_ingest_push_router_requires_login_and_limits(compose_env):
     lab = _labels(_loki_service(compose_env, **INGEST))
     mids = lab["traefik.http.routers.loki-ingest.middlewares"].split(",")
-    assert mids == ["loki-ingest-auth@file", "loki-ingest-limit@file", "loki-ingest-rate@file"]
+    # rate limit BEFORE the login (else password guessing is not throttled), body limit AFTER it
+    # (else an unauthenticated caller makes Traefik buffer a large body)
+    assert mids == ["loki-ingest-rate@file", "loki-ingest-auth@file", "loki-ingest-limit@file"]
 
 
 def test_loki_ingest_catch_all_denies_everything_else_on_the_host(compose_env):
@@ -225,7 +227,7 @@ def test_push_router_puts_allowlist_first_when_set(compose_env):
     lab = _labels(_loki_service(compose_env, monitoring_loki_ingest_allowlist=["1.2.3.4/32"], **INGEST))
     mids = lab["traefik.http.routers.loki-ingest.middlewares"].split(",")
     assert mids[0] == "loki-ingest-allow@file"
-    assert "loki-ingest-auth@file" in mids
+    assert mids.index("loki-ingest-rate@file") < mids.index("loki-ingest-auth@file") < mids.index("loki-ingest-limit@file")
 
 
 def test_hash_with_dollar_signs_survives_templating(env):

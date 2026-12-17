@@ -440,7 +440,7 @@ services:
       - "traefik.http.routers.loki-ingest.tls.certresolver={{ traefik_certresolver }}"
       - "traefik.http.routers.loki-ingest.priority=1000"
       - "traefik.http.routers.loki-ingest.service=loki-ingest"
-      - "traefik.http.routers.loki-ingest.middlewares={{ 'loki-ingest-allow@file,' if monitoring_loki_ingest_allowlist | default([]) | length > 0 else '' }}loki-ingest-auth@file,loki-ingest-limit@file,loki-ingest-rate@file"
+      - "traefik.http.routers.loki-ingest.middlewares={{ 'loki-ingest-allow@file,' if monitoring_loki_ingest_allowlist | default([]) | length > 0 else '' }}loki-ingest-rate@file,loki-ingest-auth@file,loki-ingest-limit@file"
       - "traefik.http.routers.loki-ingest-deny.rule=Host(`{{ monitoring_loki_ingest_host }}`)"
       - "traefik.http.routers.loki-ingest-deny.entrypoints={{ monitoring_loki_ingest_entrypoint }}"
       - "traefik.http.routers.loki-ingest-deny.tls=true"
