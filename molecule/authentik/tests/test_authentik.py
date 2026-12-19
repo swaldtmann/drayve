@@ -406,9 +406,19 @@ def test_branding_login_flow_title(host):
 
 
 def test_branding_app_icons_only_on_existing_apps(host):
-    token = _bootstrap_token(host)
-    apps = _api_get(host, "/api/v3/core/applications/?page_size=50&superuser_full_list=true", token)["results"]
-    by_slug = {a["slug"]: a for a in apps}
-    assert by_slug["grafana"]["meta_icon"] == "drayve-branding/app-icons/grafana.svg"
-    assert by_slug["landing"]["meta_icon"] == "drayve-branding/app-icons/landing.svg"
-    assert by_slug["whoami"]["meta_icon"] == ""
+    # Django ORM instead of /api/v3/core/applications/: the REST list filters by
+    # policy access (akadmin is not in admin_group, no LDAP here), so apps can be
+    # missing there although they exist; the ORM lists all (like test_bootstrap_applications).
+    cmd = host.run(
+        "docker exec authentik-server python -c \""
+        "import os, django; "
+        "os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'authentik.root.settings'); "
+        "django.setup(); "
+        "from authentik.core.models import Application; "
+        "print(';'.join('%s=%s' % (a.slug, a.meta_icon) for a in Application.objects.all()))\""
+    )
+    assert cmd.rc == 0, f"Django ORM query failed: {cmd.stderr}"
+    by_slug = dict(item.split("=", 1) for item in cmd.stdout.strip().split(";") if item)
+    assert by_slug["grafana"] == "drayve-branding/app-icons/grafana.svg"
+    assert by_slug["landing"] == "drayve-branding/app-icons/landing.svg"
+    assert by_slug["whoami"] == ""
