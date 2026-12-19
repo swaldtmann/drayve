@@ -64,7 +64,7 @@ backup:
 | **Grafana** | 7 dashboards: stack, host, containers, traefik, logs, crowdsec, backup |
 | **Prometheus** | Metrics collection |
 | **Loki + Alloy** | Log aggregation |
-| **Basic Auth / Authentik** | Authentication layer |
+| **Basic Auth / Authentik** | Authentication layer; Authentik login branding (logo, favicon, CSS, flow title, app icons) is opt-in via `auth.branding` ([docs](docs/configuration.md#authentik-branding-authbranding)) |
 | **Landing Page** | Service overview, auto-generated from Docker labels at deploy time |
 
 ## Make targets

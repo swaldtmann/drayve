@@ -51,6 +51,19 @@ provisioner:
         auth:
           provider: authentik
           admin_group: infra-admins   # no LDAP here: the bootstrap creates it locally
+          # Branding example (own blueprint + files); asserted in tests/test_authentik.py.
+          # dir is relative to the repo root (ops_secrets_root defaults to it in Molecule).
+          branding:
+            dir: molecule/authentik/branding
+            title: "drayve branding test"
+            flow_title: "drayve login"
+            logo: logo.svg
+            favicon: favicon.svg
+            css: custom.css
+            theme: light
+            app_icons:
+              grafana: app-icons/grafana.svg
+              landing: app-icons/landing.svg
         authentik_secret_key: test-authentik-secret-key-min-32-chars
         authentik_pg_pass: test-authentik-pg-password
         authentik_bootstrap_password: test-authentik-admin-pw

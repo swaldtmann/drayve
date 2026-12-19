@@ -26,6 +26,12 @@ HOSTNAME_PATTERN = re.compile(
     r"^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
 )
 HOST_KEYS = ("auth", "grafana", "traefik", "ldap", "landing")
+# auth.branding: file names end up as authentik media paths (authentik allows [a-zA-Z0-9._/-], no '..', no leading '.')
+BRANDING_PATH_PATTERN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._/-]*$")
+BRANDING_KEYS = ("dir", "title", "flow_title", "logo", "favicon", "css", "theme", "app_icons")
+BRANDING_FILE_KEYS = ("logo", "favicon", "css")
+BRANDING_THEMES = ("light", "dark", "automatic")
+APP_SLUG_PATTERN = re.compile(r"^[-a-zA-Z0-9_]+$")
 
 
 def _load_auth_checks():
@@ -51,6 +57,59 @@ def get_nested(data, path):
             return None
         data = data.get(key)
     return data
+
+
+def _branding_path_ok(value):
+    return (
+        isinstance(value, str)
+        and bool(BRANDING_PATH_PATTERN.match(value))
+        and ".." not in value.split("/")
+        and "//" not in value
+    )
+
+
+def check_branding(branding, provider):
+    """Return errors for ``auth.branding`` (see the schema; opt-in, authentik only)."""
+    errors = []
+    if provider != "authentik":
+        errors.append("auth.branding requires auth.provider=authentik")
+    if not isinstance(branding, dict):
+        return errors + ["auth.branding must be a mapping"]
+    for key in branding:
+        if key not in BRANDING_KEYS:
+            errors.append(f"auth.branding.{key}: unknown key (allowed: {', '.join(BRANDING_KEYS)})")
+    if not branding.get("dir"):
+        errors.append("auth.branding.dir is required (directory of the files, relative to the consumer repo)")
+    elif not _branding_path_ok(branding["dir"]):
+        errors.append(
+            "auth.branding.dir must be a relative path (letters, digits, '.', '_', '-', '/'; "
+            f"no leading '/', no '..'): '{branding['dir']}'"
+        )
+    for key in ("title", "flow_title"):
+        if key in branding and (not isinstance(branding[key], str) or not branding[key].strip()):
+            errors.append(f"auth.branding.{key} must be a non-empty string")
+    for key in BRANDING_FILE_KEYS:
+        if key in branding and not _branding_path_ok(branding[key]):
+            errors.append(
+                f"auth.branding.{key} must be a file path below auth.branding.dir (letters, digits, "
+                f"'.', '_', '-', '/'; no leading '/', no '..'): '{branding[key]}'"
+            )
+    if "theme" in branding and branding["theme"] not in BRANDING_THEMES:
+        errors.append(f"auth.branding.theme must be one of {list(BRANDING_THEMES)}: '{branding['theme']}'")
+    icons = branding.get("app_icons")
+    if icons is not None:
+        if not isinstance(icons, dict):
+            errors.append("auth.branding.app_icons must be a mapping of application slug -> icon file")
+        else:
+            for slug, icon in icons.items():
+                if not isinstance(slug, str) or not APP_SLUG_PATTERN.match(slug):
+                    errors.append(f"auth.branding.app_icons: invalid application slug '{slug}'")
+                if not _branding_path_ok(icon):
+                    errors.append(
+                        f"auth.branding.app_icons.{slug} must be a file path below auth.branding.dir "
+                        f"(no leading '/', no '..'): '{icon}'"
+                    )
+    return errors
 
 
 def validate(config):
@@ -139,6 +198,10 @@ def validate(config):
             errors.append("auth.provider=authentik requires auth.admin_group")
         elif not re.fullmatch(r"[A-Za-z0-9._-]+", admin_group):
             errors.append("auth.admin_group may contain only letters, digits, '.', '_' and '-'")
+
+    # auth.branding: optional, own blueprint (authentik only)
+    if "branding" in auth:
+        errors.extend(check_branding(auth["branding"], auth.get("provider", "basic")))
 
     # auth.provider / remote: rules shared with the Ansible preflight
     auth_errors, auth_warnings = check_auth(auth)

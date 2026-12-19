@@ -200,6 +200,50 @@ properties:
               server certificate is verified; empty = not verified.
             default: ""
 
+      branding:
+        type: object
+        description: >
+          Optional Authentik branding (only with auth.provider=authentik), rendered into an own blueprint
+          (/blueprints/custom/drayve-branding.yaml). Adjusts the existing default brand (never creates a second one),
+          sets the title of the default-authentication-flow and the icon of existing applications.
+          Files are read from `dir` (relative to the consumer repo root) and copied into the authentik
+          data volume; `css` is embedded into the brand. Omitted block = nothing is deployed or changed.
+          Note: the brand's `attributes` are replaced as a whole (only settings.theme.base is written).
+        required: [dir]
+        additionalProperties: false
+        properties:
+          dir:
+            type: string
+            description: Directory with the branding files, relative to the consumer repo (no leading '/', no '..').
+          title:
+            type: string
+            description: Brand title (browser tab).
+          flow_title:
+            type: string
+            description: Title of the default-authentication-flow (stock "Welcome to authentik!").
+          logo:
+            type: string
+            description: Logo file below `dir` (svg/png). Characters A-Za-z0-9._/- only.
+          favicon:
+            type: string
+            description: Favicon file below `dir`.
+          css:
+            type: string
+            description: Custom CSS file below `dir`, embedded into the brand.
+          theme:
+            type: string
+            description: >
+              Fixed UI theme (brand attribute settings.theme.base). Without it authentik follows the
+              browser's dark mode.
+            enum: [light, dark, automatic]
+          app_icons:
+            type: object
+            description: >
+              Map application slug -> icon file below `dir`. Only applications that exist are touched
+              (the blueprint never creates one).
+            additionalProperties:
+              type: string
+
   monitoring:
     type: object
     properties:

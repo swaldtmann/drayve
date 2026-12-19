@@ -329,3 +329,96 @@ def test_crowdsec_traefik_bouncer(host):
     assert cmd.rc == 0
     # At least one bouncer should be registered
     assert "traefik" in cmd.stdout.lower() or len(cmd.stdout.strip().split("\n")) > 1
+
+
+# === Branding (auth.branding in molecule.yml: own blueprint + files) ===
+
+def _authentik_ip(host):
+    return host.run(
+        "docker inspect -f '{{.NetworkSettings.Networks.drayve_default.IPAddress}}' "
+        "authentik-server"
+    ).stdout.strip()
+
+
+def _api_get(host, path, token=None):
+    """GET an authentik API path from the host; returns parsed JSON."""
+    import json
+    auth = "-H 'Authorization: Bearer %s' " % token if token else ""
+    cmd = host.run("curl -sf %shttp://%s:9000%s" % (auth, _authentik_ip(host), path))
+    assert cmd.rc == 0, "GET %s failed: %s" % (path, cmd.stderr)
+    return json.loads(cmd.stdout)
+
+
+def _bootstrap_token(host):
+    return host.run(
+        "docker exec authentik-server python -c \""
+        "import os, django; "
+        "os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'authentik.root.settings'); "
+        "django.setup(); "
+        "from authentik.core.models import Token; "
+        "print(Token.objects.get(identifier='drayve-bootstrap').key)\""
+    ).stdout.strip()
+
+
+def test_branding_blueprint_only_in_worker(host):
+    """Own blueprint is mounted read-only into the worker, not into the server."""
+    cmd = host.run("docker exec authentik-worker cat /blueprints/custom/drayve-branding.yaml")
+    assert cmd.rc == 0
+    assert "drayve branding test" in cmd.stdout
+    cmd = host.run("docker exec authentik-server ls /blueprints/custom")
+    assert cmd.rc != 0
+
+
+def test_branding_blueprint_applied_successfully(host):
+    token = _bootstrap_token(host)
+    res = _api_get(host, "/api/v3/managed/blueprints/?path=custom%2Fdrayve-branding.yaml", token)["results"]
+    assert len(res) == 1
+    assert res[0]["status"] == "successful"
+
+
+def test_branding_default_brand_adjusted_not_duplicated(host):
+    token = _bootstrap_token(host)
+    brands = _api_get(host, "/api/v3/core/brands/", token)["results"]
+    defaults = [b for b in brands if b["default"]]
+    assert len(defaults) == 1
+    assert len(brands) == 1
+    brand = defaults[0]
+    assert brand["branding_title"] == "drayve branding test"
+    assert brand["attributes"]["settings"]["theme"]["base"] == "light"
+    assert "drayve molecule branding fixture" in brand["branding_custom_css"]
+
+
+def test_branding_current_brand_theme_and_logo(host):
+    cur = _api_get(host, "/api/v3/core/brands/current/")
+    assert cur["branding_title"] == "drayve branding test"
+    assert cur["ui_theme"] == "light"
+    assert "/files/media/public/drayve-branding/logo.svg" in cur["branding_logo"]
+    cmd = host.run(
+        "curl -s -o /dev/null -w '%%{http_code}' http://%s:9000%s" % (_authentik_ip(host), cur["branding_logo"])
+    )
+    assert cmd.stdout.strip() == "200"
+
+
+def test_branding_login_flow_title(host):
+    token = _bootstrap_token(host)
+    flow = _api_get(host, "/api/v3/flows/instances/default-authentication-flow/", token)
+    assert flow["title"] == "drayve login"
+
+
+def test_branding_app_icons_only_on_existing_apps(host):
+    # Django ORM instead of /api/v3/core/applications/: the REST list filters by
+    # policy access (akadmin is not in admin_group, no LDAP here), so apps can be
+    # missing there although they exist; the ORM lists all (like test_bootstrap_applications).
+    cmd = host.run(
+        "docker exec authentik-server python -c \""
+        "import os, django; "
+        "os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'authentik.root.settings'); "
+        "django.setup(); "
+        "from authentik.core.models import Application; "
+        "print(';'.join('%s=%s' % (a.slug, a.meta_icon) for a in Application.objects.all()))\""
+    )
+    assert cmd.rc == 0, f"Django ORM query failed: {cmd.stderr}"
+    by_slug = dict(item.split("=", 1) for item in cmd.stdout.strip().split(";") if item)
+    assert by_slug["grafana"] == "drayve-branding/app-icons/grafana.svg"
+    assert by_slug["landing"] == "drayve-branding/app-icons/landing.svg"
+    assert by_slug["whoami"] == ""

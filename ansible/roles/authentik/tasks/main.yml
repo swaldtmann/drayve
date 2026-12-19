@@ -23,3 +23,61 @@
     group: "{{ drayve_group }}"
     mode: "0755"
   tags: [authentik]
+
+# === Branding (optional, auth.branding) — own blueprint + files; skipped entirely without the block ===
+- name: Check branding files exist on the controller
+  ansible.builtin.stat:
+    path: "{{ authentik_branding_src_dir }}/{{ item }}"
+  loop: "{{ ([authentik_branding.css | default('')] + authentik_branding_files) | select | unique | list }}"
+  register: authentik_branding_stat
+  delegate_to: localhost
+  become: false
+  when: authentik_branding_enabled | bool
+  tags: [authentik]
+
+- name: Fail early if a branding file is missing
+  ansible.builtin.assert:
+    that: item.stat.exists and item.stat.isreg
+    fail_msg: >-
+      auth.branding: {{ item.item }} not found in {{ authentik_branding_src_dir }} on the controller.
+      Create it or remove it from stack.yaml auth.branding.
+    quiet: true
+  loop: "{{ authentik_branding_stat.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: authentik_branding_enabled | bool
+  tags: [authentik]
+
+- name: Create branding directories (blueprint, staged files)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ drayve_user }}"
+    group: "{{ drayve_group }}"
+    mode: "0755"
+  loop: "{{ authentik_branding_dirs }}"
+  when: authentik_branding_enabled | bool
+  tags: [authentik]
+
+- name: Deploy branding blueprint
+  ansible.builtin.template:
+    src: branding.yaml.j2
+    dest: "{{ authentik_branding_blueprint_dir }}/{{ authentik_branding_blueprint_file }}"
+    owner: "{{ drayve_user }}"
+    group: "{{ drayve_group }}"
+    mode: "0644"
+  vars:
+    authentik_branding_css: "{{ lookup('ansible.builtin.file', authentik_branding_css_file) if authentik_branding.css is defined else '' }}"
+  when: authentik_branding_enabled | bool
+  tags: [authentik]
+
+- name: Stage branding files on the host
+  ansible.builtin.copy:
+    src: "{{ authentik_branding_src_dir }}/{{ item }}"
+    dest: "{{ authentik_branding_stage_dir }}/{{ item }}"
+    owner: "{{ drayve_user }}"
+    group: "{{ drayve_group }}"
+    mode: "0644"
+  loop: "{{ authentik_branding_files }}"
+  when: authentik_branding_enabled | bool
+  tags: [authentik]
