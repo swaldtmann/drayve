@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-19
+
 ### Added
 - Optional Authentik branding via `auth.branding` in `stack.yaml` (`dir`, `title`, `flow_title`, `logo`, `favicon`, `css`, `theme`, `app_icons`): the role renders an own blueprint (`/blueprints/custom/drayve-branding.yaml`, mounted read-only into the worker) that adjusts the default brand, sets the title of `default-authentication-flow` and the icon of existing applications, and ships the files into the authentik media storage. The bootstrap re-applies the blueprint on every deploy. Without the block nothing is rendered, copied or mounted. See `docs/configuration.md`.
 - Release gate: the final tag `vX.Y.Z` no longer repeats the full Molecule matrix if the highest rc tag of that version was green for both groups (g1 and g2, read from the Forgejo commit statuses of exactly that commit), is an ancestor, and only documentation changed since (`CHANGELOG.md`, root `*.md`, `docs/`). Any doubt runs the full matrix, rc tags always run it, and `workflow_dispatch` on the tag ref forces it. Decision and reason are in the job log (`scripts/release-gate-decide.py`, `docs/testing.md`).
