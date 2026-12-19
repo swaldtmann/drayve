@@ -149,6 +149,15 @@
   register: _loki_config
   tags: [monitoring]
 
+- name: Assert Loki retention period is a duration
+  ansible.builtin.assert:
+    that:
+      - monitoring_loki_retention_period is match('^[0-9]+(h|d|w)$')
+    fail_msg: "monitoring_loki_retention_period must be a duration like 336h / 14d / 2w, got: {{ monitoring_loki_retention_period }}"
+    quiet: true
+  when: _mon_loki | bool
+  tags: [monitoring]
+
 # === Loki ingest for other hosts (monitoring centre) ===
 # Routers are labels on the loki service (docker-compose.yml.j2); the login, the limits
 # and the deny middleware live in a Traefik dynamic file. Fail closed: without a host,

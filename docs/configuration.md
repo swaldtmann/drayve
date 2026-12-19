@@ -226,6 +226,7 @@ A host with a local Loki can act as a monitoring centre for other hosts; a sende
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `monitoring_loki_retention_period` | `168h` | Centre / any host with a local Loki: how long logs are kept (compactor retention). A duration (`336h`, `14d`, `2w`); 14 days is `336h`. Settable from `stack.yaml` like the other `monitoring_*` keys |
 | `monitoring_loki_wal_max_age` | `""` | Sender: Alloy write-ahead log for the Loki client (`monitoring.loki_wal_max_age` also works). Empty: no buffering. A duration (`48h`): undeliverable lines wait in the `alloy_data` volume and are sent in order after an outage; lines older than this are dropped. Alloy v1.21.3 runs the WAL only at `--stability.level=experimental`; drayve adds the flag to the `alloy` command when this is set. Keep it below the receiver's retention and below Loki's `reject_old_samples_max_age` (7d) |
 | `monitoring_loki_ingest_enabled` | `false` | Centre: publish a Loki ingest through Traefik. Only `POST /loki/api/v1/push` on `monitoring_loki_ingest_host` reaches Loki (basic auth, body and rate limit); every other path or method on that host answers `403`, so Loki's read API is never reachable from outside. Needs a local Loki; the deploy stops without host, entrypoint or users |
 | `monitoring_loki_ingest_host` | `""` | FQDN of the ingest router. Needs its own DNS record and certificate |
@@ -235,6 +236,8 @@ A host with a local Loki can act as a monitoring centre for other hosts; a sende
 | `monitoring_loki_ingest_users` | `[]` | **Secret** (`secrets.yml`): htpasswd lines `name:<bcrypt or apr1 hash>`, one per sender. Plain passwords and `{SHA}` are refused |
 | `monitoring_loki_ingest_max_body_bytes` | `10485760` | Largest accepted push body |
 | `monitoring_loki_ingest_rate_average` / `_burst` | `20` / `60` | Per-source requests per second |
+
+`scripts/validate-stack.py` refuses half-finished settings before a deploy: ingest without a valid `monitoring_loki_ingest_host`, without a local Loki, with a host that equals a built-in service host, a malformed entrypoint, allowlist, WAL age, retention or `extra_hosts` entry. The login secret lives in `secrets.yml`, so the monitoring role asserts it at deploy time (non-empty list of bcrypt/apr1 htpasswd lines).
 
 The sender side is unchanged: `monitoring.loki_url` (`https://<ingest host>/loki/api/v1/push`), `loki_basic_auth_user` and, in `secrets.yml`, `monitoring_loki_basic_auth_password`.
 

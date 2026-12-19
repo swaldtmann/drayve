@@ -298,6 +298,15 @@ properties:
           description: Absolute file path or glob below /var/log, e.g. /var/log/kedge.log.
           pattern: "^/var/log/"
 
+  monitoring_loki_retention_period:
+    type: string
+    default: "168h"
+    description: >
+      How long the local Loki keeps logs (compactor retention). A duration:
+      336h, 14d or 2w. 14 days is "336h". On a monitoring centre keep it above
+      monitoring_loki_wal_max_age of the senders.
+    pattern: "^[0-9]+(h|d|w)$"
+
   monitoring_loki_wal_max_age:
     type: string
     description: >
