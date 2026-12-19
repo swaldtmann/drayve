@@ -12,6 +12,27 @@
   changed_when: false
   tags: [authentik]
 
+# Branding files go into the data volume (authentik serves them from /data/media/public). Streamed through
+# `docker exec` as the container user, so the ownership is right and parent directories are created on the fly;
+# only differing files are written (idempotent).
+- name: Install branding files into the authentik data volume
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -euo pipefail
+      src={{ (authentik_branding_stage_dir ~ '/' ~ item) | quote }}
+      dest={{ (authentik_branding_media_root ~ '/' ~ item) | quote }}
+      want=$(sha256sum < "$src" | cut -d' ' -f1)
+      have=$(docker exec authentik-server sh -c 'sha256sum < "$1" 2>/dev/null || true' _ "$dest" | cut -d' ' -f1)
+      if [ "$want" = "$have" ]; then echo up-to-date; exit 0; fi
+      docker exec -i authentik-server sh -c 'mkdir -p "$(dirname "$1")" && cat > "$1"' _ "$dest" < "$src"
+      echo installed
+  loop: "{{ authentik_branding_files }}"
+  register: authentik_branding_install
+  changed_when: "'installed' in authentik_branding_install.stdout"
+  when: authentik_branding_enabled | bool
+  tags: [authentik]
+
 - name: Run Authentik bootstrap
   ansible.builtin.command:
     cmd: python3 {{ authentik_bootstrap_dir }}/bootstrap.py

@@ -40,6 +40,8 @@ LDAP_GROUP_MEMBERSHIP_FIELD = {{ authentik_ldap_group_membership_field | tojson 
 LDAP_USER_MAPPINGS = {{ authentik_ldap_user_mappings | tojson }}
 LDAP_GROUP_NAME_ATTR = {{ authentik_ldap_group_name_attr | tojson }}
 LDAP_TLS_CA_NAME = {{ authentik_ldap_tls_ca_name | tojson }}
+BRANDING_ENABLED = {{ authentik_branding_enabled | default(false) | bool | ternary('True', 'False') }}
+BRANDING_BLUEPRINT_PATH = {{ authentik_branding_blueprint_path | default('custom/drayve-branding.yaml') | tojson }}
 LDAP_MANAGED_PREFIX = "goauthentik.io/sources/ldap/"
 LDAP_GROUP_MAPPING_NAME = "drayve LDAP Mapping: group name"
 
@@ -139,7 +141,8 @@ class AuthentikAPI:
             try:
                 req = urllib.request.Request(url, data=body, headers=headers, method=method)
                 with urllib.request.urlopen(req, timeout=30) as resp:
-                    return json.loads(resp.read())
+                    raw = resp.read()
+                    return json.loads(raw) if raw else {}
             except urllib.error.HTTPError as e:
                 # 4xx = client error, don't retry — let caller handle
                 if 400 <= e.code < 500:
@@ -624,6 +627,46 @@ def ensure_admin_mfa(api, admin_group):
         })
 
 
+def apply_branding_blueprint(api, timeout=180, interval=3):
+    """Re-apply the drayve branding blueprint (auth.branding) and wait until it is applied.
+
+    The worker discovers /blueprints/custom/*.yaml on its own, but it may do so before the default
+    brand/flows exist (transient error) and it only re-applies on a file change. Applying here, after the
+    applications exist, makes every deploy converge (also after an authentik update reset the stock flow title).
+    """
+    if not BRANDING_ENABLED:
+        return
+    query = urllib.parse.quote(BRANDING_BLUEPRINT_PATH, safe="")
+    deadline = time.time() + timeout
+    pk = None
+    while pk is None:
+        resp = api.get(f"/managed/blueprints/?path={query}&page_size=50")
+        found = [r for r in resp.get("results", []) if r.get("path") == BRANDING_BLUEPRINT_PATH]
+        if found:
+            pk = found[0]["pk"]
+        elif time.time() >= deadline:
+            raise RuntimeError(
+                f"Branding blueprint {BRANDING_BLUEPRINT_PATH} not found in authentik after {timeout}s "
+                "(is /blueprints/custom mounted into authentik-worker?)"
+            )
+        else:
+            time.sleep(interval)
+    before = api.get(f"/managed/blueprints/{pk}/").get("last_applied")
+    api.post(f"/managed/blueprints/{pk}/apply/", {})
+    while True:
+        inst = api.get(f"/managed/blueprints/{pk}/")
+        if inst.get("status") == "successful" and inst.get("last_applied") != before:
+            log(f"Branding blueprint {BRANDING_BLUEPRINT_PATH} applied")
+            return
+        if time.time() >= deadline:
+            raise RuntimeError(
+                f"Branding blueprint {BRANDING_BLUEPRINT_PATH} was not applied successfully "
+                f"(status: {inst.get('status')}) - see the blueprint's logs in the authentik admin UI "
+                "(Customization > Blueprints) or the authentik-worker log"
+            )
+        time.sleep(interval)
+
+
 def main():
     if not ADMIN_GROUP:
         raise RuntimeError(
@@ -693,6 +736,9 @@ def main():
 
     # 9. Admins must have a second factor (TOTP setup is forced at login if no device yet)
     ensure_admin_mfa(api, ADMIN_GROUP)
+
+    # 10. Branding blueprint (only with auth.branding), after the applications exist: icons attach to them
+    apply_branding_blueprint(api)
 
     log("Bootstrap complete.")
 

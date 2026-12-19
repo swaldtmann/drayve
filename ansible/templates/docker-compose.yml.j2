@@ -210,6 +210,10 @@ services:
     shm_size: 512mb
     volumes:
       - authentik_data:/data
+{% if ((auth | default({})).branding | default({})) | length > 0 %}
+      # auth.branding: own blueprint (role authentik renders it to <deploy_dir>/authentik/blueprints)
+      - ./authentik/blueprints:/blueprints/custom:ro
+{% endif %}
     environment:
       - AUTHENTIK_SECRET_KEY=${AUTHENTIK_SECRET_KEY}
       - AUTHENTIK_POSTGRESQL__HOST=authentik-db

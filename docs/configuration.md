@@ -72,8 +72,39 @@ All templates and scripts read one derived variable, `drayve_hosts.<service>` (d
 | `lldap` | bool | `false` | Deploy LLDAP as user backend (authentik only) |
 | `lldap_base_dn` | string | `DC=drayve,DC=local` | LDAP base DN (authentik + lldap only) |
 | `ldap` | object | — | Authentik only: LDAP source. Keys: `host`, `port` (636 = LDAPS), `base_dn`, `bind_dn`, `start_tls`, `readonly`, `sync_interval`; layout (defaults for 389-DS): `user_dn` (`ou=people`), `group_dn` (`ou=groups`), `user_filter`, `group_filter`, `uniqueness_field` (`entryUUID`), `group_membership_field` (`member`), `user_mappings`, `group_name_attr` (`cn`), `tls_ca_name` (name of a CA keypair in Authentik; empty = server certificate not verified). The bind password comes from `ldap_bind_password` in `secrets.yml` |
+| `branding` | object | — | Authentik only: optional branding, see [Authentik branding](#authentik-branding-authbranding). Keys: `dir` (required), `title`, `flow_title`, `logo`, `favicon`, `css`, `theme`, `app_icons` |
 | `remote.portal_url` | string | — | Portal URL of the central Authentik, `https://` only; used for the landing-page link (optional; without it the landing page shows no auth card) |
 | `remote.authentik_url` | string | — | `authentik_remote` only, **required**: `https://` origin of the central Authentik (host and optional port, no path), e.g. `https://auth.authbox.org`. The site's `authentik-outpost` container connects there. The keys `forward_auth_url` and `cookie_domain` of the first `authentik_remote` design are refused |
+
+#### Authentik branding (`auth.branding`)
+
+Optional (`auth.provider: authentik` only). Without the block nothing changes: no blueprint, no files, no compose mount, no extra API call.
+
+```yaml
+auth:
+  provider: authentik
+  admin_group: lancre-admins
+  branding:
+    dir: branding/authentik            # relative to the consumer repo root; must exist, no leading "/" or ".."
+    title: "SW MiT - Anmeldung"        # brand title (browser tab)
+    flow_title: "Anmeldung"            # title of default-authentication-flow (stock: "Welcome to authentik!")
+    logo: logo.svg                     # files below dir (letters, digits, . _ - /)
+    favicon: favicon.svg
+    css: custom.css                    # embedded into the brand (Custom CSS)
+    theme: light                       # light | dark | automatic; fixed UI theme (default: follows the browser)
+    app_icons:                         # application slug -> icon file
+      grafana: app-icons/grafana.svg
+      landing: app-icons/landing.svg
+```
+
+All keys but `dir` are optional; only what is set is written. How it works (authentik 2026.8):
+
+- The role renders **one own blueprint**, `<deploy_dir>/authentik/blueprints/drayve-branding.yaml`, mounted read-only into `authentik-worker` at `/blueprints/custom`. An own blueprint (not an API call) because authentik resets the stock brand and flows from its default blueprints on updates; the bootstrap re-applies the drayve blueprint on every deploy, so it wins again.
+- **Brand:** the existing default brand (`default: true`, domain `authentik-default`) is adjusted, never a second one created. `attributes` of that brand are replaced as a whole (only `settings.theme.base` is written).
+- **Flow:** only the `title` of the existing `default-authentication-flow` is set.
+- **Files:** read from `dir` on the controller, staged in `<deploy_dir>/authentik/branding/` and streamed into the data volume at `/data/media/public/drayve-branding/` (authentik's media storage; the blueprint refers to `drayve-branding/<file>`). `css` is embedded, not uploaded.
+- **App icons:** an entry per slug with a `!Find` condition, so it only updates an application that exists (the bootstrap creates `whoami`, `landing`, `traefik-dashboard`, `grafana`) and sets only `icon`. An unknown slug is silently skipped, an application is never created.
+- Changing a file or the stack.yaml values takes effect with the next deploy. A failed blueprint fails the bootstrap with a pointer to the blueprint log (admin UI: Customization > Blueprints).
 
 #### One central Authentik for many sites (`authentik_remote`)
 

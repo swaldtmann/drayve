@@ -36,3 +36,29 @@ authentik_ldap_group_name_attr: "{{ auth.ldap.group_name_attr | default('cn') }}
 # Name of an existing certificate keypair in Authentik holding the CA of the LDAP server.
 # Empty = the server certificate is NOT verified (Authentik default without peer certificate).
 authentik_ldap_tls_ca_name: "{{ auth.ldap.tls_ca_name | default('') }}"
+
+# Branding (optional, from auth.branding in stack.yaml). Omitted block = nothing below is used:
+# no blueprint, no files, no compose mount, no API call (see tasks/main.yml, post-deploy.yml).
+authentik_branding: "{{ auth.branding | default({}) }}"
+authentik_branding_enabled: "{{ authentik_branding | length > 0 }}"
+# Source dir on the controller, relative to the consumer repo (ops_secrets_root).
+authentik_branding_src_dir: "{{ ops_secrets_root | default('') }}/{{ authentik_branding.dir | default('') }}"
+# Own blueprint, mounted read-only into the worker at /blueprints/custom (compose template uses the same path).
+authentik_branding_blueprint_dir: "{{ authentik_config_dir }}/blueprints"
+authentik_branding_blueprint_file: drayve-branding.yaml
+authentik_branding_blueprint_path: "custom/{{ authentik_branding_blueprint_file }}"
+# Files are staged on the host, then streamed into the data volume: /data/media/public/<prefix>/<file>
+# (authentik's file backend; the blueprint refers to them as "<prefix>/<file>").
+authentik_branding_stage_dir: "{{ authentik_config_dir }}/branding"
+authentik_branding_media_prefix: drayve-branding
+authentik_branding_media_root: "/data/media/public/{{ authentik_branding_media_prefix }}"
+# Every file below dir that the blueprint refers to (css is embedded, not uploaded).
+authentik_branding_files: >-
+  {{ ([authentik_branding.logo | default(''), authentik_branding.favicon | default('')]
+      + (authentik_branding.app_icons | default({})).values() | list) | select | unique | list }}
+# Host directories to create: blueprint dir, staging dir and the subdirs of staged files (e.g. app-icons).
+authentik_branding_dirs: >-
+  {{ ([authentik_branding_blueprint_dir, authentik_branding_stage_dir]
+      + (authentik_branding_files | map('dirname') | select
+         | map('regex_replace', '^', authentik_branding_stage_dir ~ '/') | list)) | unique | list }}
+authentik_branding_css_file: "{{ authentik_branding_src_dir }}/{{ authentik_branding.css | default('') }}"

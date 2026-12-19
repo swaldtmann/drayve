@@ -1,0 +1,59 @@
+# Managed by drayve (role authentik) from stack.yaml auth.branding. Do not edit: the next deploy overwrites it.
+# Own blueprint (/blueprints/custom), because the stock blueprints (default brand, default flows) are reset by
+# authentik updates. Entries use state "present" on objects that exist; nothing here creates a brand or an app.
+version: 1
+metadata:
+  name: drayve branding
+  labels:
+    blueprints.goauthentik.io/description: "drayve: brand, login flow title and application icons from stack.yaml"
+{% set b = authentik_branding %}
+{% set p = authentik_branding_media_prefix %}
+{% set has_brand = b.title is defined or b.logo is defined or b.favicon is defined or b.css is defined or b.theme is defined %}
+{% set has_flow = b.flow_title is defined %}
+{% set has_apps = (b.app_icons | default({})) | length > 0 %}
+entries:{{ ' []' if not (has_brand or has_flow or has_apps) else '' }}
+{% if has_brand %}
+  # Default brand (domain authentik-default, default=true): adjusted, not duplicated.
+  - model: authentik_brands.brand
+    state: present
+    identifiers:
+      default: true
+    attrs:
+{% if b.title is defined %}
+      branding_title: {{ b.title | tojson }}
+{% endif %}
+{% if b.logo is defined %}
+      branding_logo: {{ (p ~ '/' ~ b.logo) | tojson }}
+{% endif %}
+{% if b.favicon is defined %}
+      branding_favicon: {{ (p ~ '/' ~ b.favicon) | tojson }}
+{% endif %}
+{% if b.css is defined %}
+      branding_custom_css: {{ authentik_branding_css | tojson }}
+{% endif %}
+{% if b.theme is defined %}
+      attributes:
+        settings:
+          theme:
+            base: {{ b.theme | tojson }}
+{% endif %}
+{% endif %}
+{% if has_flow %}
+  - model: authentik_flows.flow
+    state: present
+    identifiers:
+      slug: default-authentication-flow
+    attrs:
+      title: {{ b.flow_title | tojson }}
+{% endif %}
+{% for slug, icon in (b.app_icons | default({})).items() %}
+  # Only if the application exists: the condition keeps "present" from creating it.
+  - model: authentik_core.application
+    state: present
+    conditions:
+      - !Find [authentik_core.application, [slug, {{ slug | tojson }}]]
+    identifiers:
+      slug: {{ slug | tojson }}
+    attrs:
+      icon: {{ (p ~ '/' ~ icon) | tojson }}
+{% endfor %}
