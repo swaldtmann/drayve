@@ -3,7 +3,7 @@
 // Host without Docker (e.g. a Proxmox host): delete the three docker blocks.
 
 discovery.docker "containers" {
-  host             = "unix:///var/run/docker.sock"
+  host             = "tcp://docker-socket-proxy:2375"
   refresh_interval = "5s"
 }
 
@@ -24,7 +24,7 @@ discovery.relabel "containers" {
 }
 
 loki.source.docker "containers" {
-  host             = "unix:///var/run/docker.sock"
+  host             = "tcp://docker-socket-proxy:2375"
   targets          = discovery.relabel.containers.output
   refresh_interval = "5s"
   forward_to       = [loki.write.default.receiver]

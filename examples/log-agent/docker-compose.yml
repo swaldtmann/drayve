@@ -3,6 +3,23 @@
 # (monitoring_loki_ingest_*), with login, host label and an on-disk buffer for outages.
 # Setup: README.md. Same sender behaviour as the drayve monitoring role (light profile).
 services:
+  # Read-only Docker API for Alloy. Alloy gets no socket mount: ":ro" on the socket does not make
+  # the API read-only, this proxy does (POST=0). Only on an internal network, no published port.
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    container_name: log-agent-docker-proxy
+    restart: unless-stopped
+    mem_limit: 32m
+    environment:
+      CONTAINERS: "1"
+      NETWORKS: "1"
+      EVENTS: "1"
+      POST: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - docker-api
+
   alloy:
     image: grafana/alloy:v1.21.3
     container_name: log-agent
@@ -18,8 +35,14 @@ services:
       - /var/log:/var/log:ro
       - /run/log/journal:/run/log/journal:ro
       - /etc/machine-id:/etc/machine-id:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - alloy_data:/var/lib/alloy/data
+    networks:
+      - default
+      - docker-api
+
+networks:
+  docker-api:
+    internal: true
 
 volumes:
   alloy_data: {}

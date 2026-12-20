@@ -75,7 +75,7 @@ def compose_env(ansible_jinja_env):
 def test_config_has_docker_discovery_over_the_socket(render_config):
     rendered = render_config()
     assert 'discovery.docker "containers"' in rendered
-    assert 'host             = "unix:///var/run/docker.sock"' in rendered
+    assert 'host             = "tcp://docker-socket-proxy:2375"' in rendered
     assert 'refresh_interval = "5s"' in rendered
     assert 'loki.source.docker "containers"' in rendered
 
@@ -147,6 +147,12 @@ def test_config_extra_log_file_carries_job_label_and_path(render_config):
     assert "local.file_match.extra_1.targets" in rendered
 
 
+def test_config_does_not_use_docker_socket_directly(render_config):
+    rendered = render_config()
+    assert "unix:///var/run/docker.sock" not in rendered
+    assert rendered.count("tcp://docker-socket-proxy:2375") == 2
+
+
 def test_config_multiple_extra_log_files_get_distinct_components(render_config):
     rendered = render_config(
         monitoring_extra_log_files=[
@@ -201,6 +207,52 @@ def _render_alloy_service(env: Environment, **ctx: object) -> dict:
     return yaml.safe_load(text)["services"]["alloy"]
 
 
+def _render_services(env: Environment, **ctx: object) -> dict:
+    base = {
+        "monitoring_services": {"alloy": True},
+        "alloy_image": "grafana/alloy:v1.21.3",
+        "docker_socket_proxy_image": "tecnativa/docker-socket-proxy:v0.5.0",
+        "mem_alloy": "128m",
+        "_deploy_alloy_basic_auth_user": "",
+    }
+    base.update(ctx)
+    text = "services:\n" + env.from_string(_compose_alloy_snippet()).render(**base)
+    return yaml.safe_load(text)["services"]
+
+
+def test_compose_alloy_has_no_docker_socket_and_no_published_ports(compose_env):
+    svc = _render_services(compose_env)["alloy"]
+    assert not any("docker.sock" in v for v in svc["volumes"])
+    assert "ports" not in svc
+    assert "privileged" not in svc
+
+
+def test_compose_socket_proxy_is_read_only_and_not_published(compose_env):
+    proxy = _render_services(compose_env)["docker-socket-proxy"]
+    env_vars = {str(k): str(v) for k, v in proxy["environment"].items()}
+    assert env_vars["POST"] == "0"
+    assert env_vars["CONTAINERS"] == "1"
+    for dangerous in ("EXEC", "IMAGES", "VOLUMES", "SERVICES", "SWARM", "SECRETS", "BUILD", "COMMIT"):
+        assert env_vars.get(dangerous, "0") == "0", dangerous
+    assert "ports" not in proxy
+    assert proxy["volumes"] == ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    assert not proxy["image"].endswith(":latest") and ":" in proxy["image"]
+
+
+def test_compose_socket_proxy_only_on_internal_network_shared_with_alloy(compose_env):
+    services = _render_services(compose_env)
+    assert services["docker-socket-proxy"]["networks"] == ["docker-api"]
+    assert "docker-api" in services["alloy"]["networks"]
+    assert "default" in services["alloy"]["networks"]  # still reaches Loki
+    assert re.search(r"^networks:\n  docker-api:\n    internal: true", COMPOSE_TEMPLATE.read_text(), re.M)
+
+
+def test_compose_socket_proxy_rendered_only_with_alloy():
+    text = COMPOSE_TEMPLATE.read_text()
+    assert _compose_alloy_snippet().count("docker-socket-proxy:\n    image:") == 1
+    assert text.count("docker-socket-proxy:\n    image:") == 1
+
+
 def test_compose_alloy_service_basics(compose_env):
     svc = _render_alloy_service(compose_env)
     assert svc["image"] == "grafana/alloy:v1.21.3"
@@ -210,11 +262,11 @@ def test_compose_alloy_service_basics(compose_env):
     assert "/etc/alloy/config.alloy" in svc["command"]
 
 
-def test_compose_alloy_mounts_config_logs_socket_and_state_volume(compose_env):
+def test_compose_alloy_mounts_config_logs_and_state_volume(compose_env):
     vols = _render_alloy_service(compose_env)["volumes"]
     assert "./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro" in vols
     assert "/var/log:/var/log:ro" in vols
-    assert "/var/run/docker.sock:/var/run/docker.sock:ro" in vols
+    assert not any("docker.sock" in v for v in vols)
     assert "alloy_data:/var/lib/alloy/data" in vols
 
 
