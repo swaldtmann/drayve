@@ -36,6 +36,13 @@
     _deploy_alloy_basic_auth_user: "{{ monitoring.loki_basic_auth_user | default(monitoring_loki_basic_auth_user) | default('') }}"
   tags: [deploy]
 
+# Alloy only accepts a wal block at stability.level=experimental (v1.21.3), so the
+# compose command needs to know whether the WAL is on.
+- name: Resolve Alloy WAL age for compose template
+  ansible.builtin.set_fact:
+    _deploy_alloy_wal_max_age: "{{ monitoring.loki_wal_max_age | default(monitoring_loki_wal_max_age) | default('') }}"
+  tags: [deploy]
+
 - name: Resolve auth_provider from stack.yaml
   ansible.builtin.set_fact:
     auth_provider: "{{ auth.provider | default(auth_provider) | default('basic') }}"

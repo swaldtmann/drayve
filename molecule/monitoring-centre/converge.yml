@@ -1,0 +1,15 @@
+---
+# Monitoring centre: Loki ingest behind Traefik + Alloy sender with WAL.
+- name: Test monitoring centre (Loki ingest + Alloy WAL)
+  hosts: all
+  vars_files:
+    - ../../ansible/vars/drayve_hosts.yml
+  become: true
+  roles:
+    - role: common
+    - role: docker
+    - role: secrets
+    - role: traefik
+    - role: auth
+    - role: monitoring
+    - role: deploy

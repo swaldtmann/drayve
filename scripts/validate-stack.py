@@ -32,6 +32,16 @@ BRANDING_KEYS = ("dir", "title", "flow_title", "logo", "favicon", "css", "theme"
 BRANDING_FILE_KEYS = ("logo", "favicon", "css")
 BRANDING_THEMES = ("light", "dark", "automatic")
 APP_SLUG_PATTERN = re.compile(r"^[-a-zA-Z0-9_]+$")
+# Monitoring centre / log sender (flat monitoring_* keys, same rules as the monitoring role asserts)
+INGEST_ENTRYPOINT_PATTERN = re.compile(r"^[a-z0-9-]+(,[a-z0-9-]+)*$")
+WAL_AGE_PATTERN = re.compile(r"^([0-9]+(s|m|h))?$")
+# Loki rejects samples older than reject_old_samples_max_age (upstream default 168h; drayve does not
+# set it). A longer WAL age would make Alloy buffer lines Loki then answers with 400 -> dropped, silently.
+LOKI_REJECT_OLD_SAMPLES_MAX_AGE_SECONDS = 168 * 3600
+RETENTION_PATTERN = re.compile(r"^[0-9]+(h|d|w)$")
+EXTRA_HOST_PATTERN = re.compile(
+    r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?:([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9a-f:]*:[0-9a-f:]*)$"
+)
 
 
 def _load_auth_checks():
@@ -108,6 +118,122 @@ def check_branding(branding, provider):
                     errors.append(
                         f"auth.branding.app_icons.{slug} must be a file path below auth.branding.dir "
                         f"(no leading '/', no '..'): '{icon}'"
+                    )
+    return errors
+
+
+def _ip_or_cidr_ok(value):
+    import ipaddress
+
+    if not isinstance(value, str):
+        return False
+    try:
+        ipaddress.ip_network(value, strict=False)
+    except ValueError:
+        return False
+    return True
+
+
+def _extra_host_ok(value):
+    import ipaddress
+
+    if not isinstance(value, str) or not EXTRA_HOST_PATTERN.match(value):
+        return False
+    try:
+        ipaddress.ip_address(value.split(":", 1)[1])
+    except ValueError:
+        return False
+    return True
+
+
+def check_monitoring_centre(config):
+    """Rules for the Loki ingest (centre), the Alloy WAL and retention (sender / centre)."""
+    errors = []
+    mon = config.get("monitoring")
+    mon = mon if isinstance(mon, dict) else {}
+
+    if "monitoring_loki_wal_max_age" in config:
+        age = config["monitoring_loki_wal_max_age"]
+        if not isinstance(age, str) or not WAL_AGE_PATTERN.match(age):
+            errors.append(
+                f"Invalid monitoring_loki_wal_max_age: '{age}' (empty or a duration like 30m / 48h)"
+            )
+        elif age:
+            seconds = int(age[:-1]) * {"s": 1, "m": 60, "h": 3600}[age[-1]]
+            if seconds > LOKI_REJECT_OLD_SAMPLES_MAX_AGE_SECONDS:
+                errors.append(
+                    f"monitoring_loki_wal_max_age: '{age}' is longer than Loki's "
+                    "reject_old_samples_max_age (168h): Loki answers 400 for older lines and "
+                    "Alloy drops them without retry (use 168h or less)"
+                )
+
+    if "monitoring_loki_retention_period" in config:
+        period = config["monitoring_loki_retention_period"]
+        if not isinstance(period, str) or not RETENTION_PATTERN.match(period):
+            errors.append(
+                f"Invalid monitoring_loki_retention_period: '{period}' (a duration like 336h, 14d or 2w)"
+            )
+
+    if "monitoring_alloy_extra_hosts" in config:
+        hosts = config["monitoring_alloy_extra_hosts"]
+        if not isinstance(hosts, list) or not all(_extra_host_ok(h) for h in hosts):
+            errors.append(
+                f"Invalid monitoring_alloy_extra_hosts: {hosts!r} (a list of 'name:IP' strings)"
+            )
+
+    if "monitoring_loki_ingest_enabled" in config:
+        enabled = config["monitoring_loki_ingest_enabled"]
+        if not isinstance(enabled, bool):
+            errors.append(
+                f"monitoring_loki_ingest_enabled must be a boolean (true/false): '{enabled}'"
+            )
+            return errors
+    else:
+        enabled = False
+
+    if "monitoring_loki_ingest_entrypoint" in config:
+        ep = config["monitoring_loki_ingest_entrypoint"]
+        if not isinstance(ep, str) or not INGEST_ENTRYPOINT_PATTERN.match(ep):
+            errors.append(
+                f"Invalid monitoring_loki_ingest_entrypoint: '{ep}' (entrypoint names, comma-separated)"
+            )
+
+    if "monitoring_loki_ingest_allowlist" in config:
+        allow = config["monitoring_loki_ingest_allowlist"]
+        if not isinstance(allow, list) or not all(_ip_or_cidr_ok(a) for a in allow):
+            errors.append(
+                f"Invalid monitoring_loki_ingest_allowlist: {allow!r} (a list of IPs / CIDRs)"
+            )
+
+    host = config.get("monitoring_loki_ingest_host")
+    if enabled or host not in (None, ""):
+        if not isinstance(host, str) or not HOSTNAME_PATTERN.match(host):
+            errors.append(
+                f"Invalid or missing monitoring_loki_ingest_host: '{host or ''}' "
+                "(lowercase FQDN, required when monitoring_loki_ingest_enabled is true)"
+            )
+            host = None
+
+    if enabled:
+        # needs a local Loki: profile full (unless monitoring.loki=false) or monitoring.loki=true
+        loki_local = mon.get("loki") if "loki" in mon else mon.get("profile", "none") == "full"
+        if not loki_local:
+            errors.append(
+                "monitoring_loki_ingest_enabled needs a local Loki "
+                "(monitoring.profile: full, or monitoring.loki: true)"
+            )
+        if host:
+            stack = config.get("stack") if isinstance(config.get("stack"), dict) else {}
+            domain = str(stack.get("domain") or "")
+            svc_hosts = config.get("hosts") if isinstance(config.get("hosts"), dict) else {}
+            if domain:
+                builtin = {k: (svc_hosts.get(k) or (domain if k == "landing" else f"{k}.{domain}"))
+                           for k in HOST_KEYS}
+                clash = [k for k, v in builtin.items() if v == host]
+                if clash:
+                    errors.append(
+                        f"monitoring_loki_ingest_host '{host}' collides with the built-in "
+                        f"{clash[0]} host (use its own name)"
                     )
     return errors
 
@@ -207,6 +333,9 @@ def validate(config):
     auth_errors, auth_warnings = check_auth(auth)
     errors.extend(auth_errors)
     warnings.extend(auth_warnings)
+
+    # monitoring centre / log sender
+    errors.extend(check_monitoring_centre(config))
 
     # security.trusted_proxies: same rules as the Ansible preflight
     errors.extend(check_trusted_proxies(config.get("security")))
