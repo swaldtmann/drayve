@@ -21,7 +21,8 @@ WORKFLOWS = REPO_ROOT / ".gitea" / "workflows"
 
 
 def _group_vars() -> dict:
-    cfg = yaml.safe_load((SCENARIO_DIR / "molecule.yml").read_text())
+    # Molecule turns "$$" into a literal "$" when it loads the file; mirror that here.
+    cfg = yaml.safe_load((SCENARIO_DIR / "molecule.yml").read_text().replace("$$", "$"))
     return cfg["provisioner"]["inventory"]["group_vars"]["all"]
 
 
@@ -90,3 +91,11 @@ def test_sender_target_does_not_exist_at_converge_time():
     v = _group_vars()
     assert v["monitoring_loki_url"].startswith("http://wal-sink:3100/")
     assert "loki" not in v["monitoring_loki_url"].split("//")[1].split(":")[0]
+
+
+def test_molecule_yml_escapes_dollar_signs():
+    # Molecule expands $VAR / ${VAR} in molecule.yml; a literal "$" (bcrypt hash) must be "$$",
+    # otherwise molecule aborts with "Invalid placeholder in string" before converge (run #232).
+    text = (SCENARIO_DIR / "molecule.yml").read_text().replace("$$", "")
+    bad = [m.start() for m in re.finditer(r"\$(?![{A-Za-z_])", text)]
+    assert not bad, f"unescaped '$' in molecule.yml at offsets {bad[:5]}"

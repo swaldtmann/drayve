@@ -56,7 +56,7 @@ provisioner:
         monitoring_loki_ingest_enabled: true
         monitoring_loki_ingest_host: loki-ingest.test.drayve.local
         monitoring_loki_ingest_users:
-          - "molecule-ingest:$2y$05$gupvGWGhsfmd71UYKKC0z.3ECW1KdKM9lCA829xL9Yipea48vzzki"
+          - "molecule-ingest:$$2y$$05$$gupvGWGhsfmd71UYKKC0z.3ECW1KdKM9lCA829xL9Yipea48vzzki"
         # Sender: Alloy with WAL, target is a host name that does not exist at converge
         # time; the test creates it later (container wal-sink with that network alias).
         monitoring_loki_url: http://wal-sink:3100/loki/api/v1/push
