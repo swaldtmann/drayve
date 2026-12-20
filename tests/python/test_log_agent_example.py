@@ -67,3 +67,19 @@ def test_env_example_names_every_variable_the_config_reads():
     env = (DIR / "agent.env.example").read_text()
     for var in set(re.findall(r'sys\.env\("([A-Z_]+)"\)', cfg)):
         assert re.search(rf"^{var}=", env, re.M), var
+
+
+def test_compose_alloy_uses_socket_proxy_not_docker_socket():
+    c = _compose()
+    alloy, proxy = c["services"]["alloy"], c["services"]["docker-socket-proxy"]
+    assert not any("docker.sock" in v for v in alloy["volumes"])
+    env = {str(k): str(v) for k, v in proxy["environment"].items()}
+    assert env["POST"] == "0" and env["CONTAINERS"] == "1"
+    assert "ports" not in proxy
+    assert proxy["volumes"] == ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    assert not proxy["image"].endswith(":latest")
+    assert proxy["networks"] == ["docker-api"]
+    assert c["networks"]["docker-api"]["internal"] is True
+    cfg = (DIR / "config.alloy").read_text()
+    assert "unix:///var/run/docker.sock" not in cfg
+    assert cfg.count("tcp://docker-socket-proxy:2375") == 2

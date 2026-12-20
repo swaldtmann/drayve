@@ -37,6 +37,7 @@ REPOS = {
     "cadvisor_image": "ghcr.io/google/cadvisor",
     "loki_image": "grafana/loki",
     "alloy_image": "grafana/alloy",
+    "docker_socket_proxy_image": "tecnativa/docker-socket-proxy",
     "grafana_image": "grafana/grafana",
     "prometheus_image": "prom/prometheus",
 }

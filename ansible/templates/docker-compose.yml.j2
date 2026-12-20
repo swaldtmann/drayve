@@ -452,6 +452,23 @@ services:
 {% endif %}
 
 {% if monitoring_services.alloy | default(false) | bool %}
+  # Read-only Docker API for Alloy (container discovery + log tailing). Alloy gets no socket
+  # mount: ":ro" on the socket does not make the API read-only, this proxy does (POST=0).
+  docker-socket-proxy:
+    image: {{ docker_socket_proxy_image | default('tecnativa/docker-socket-proxy:v0.5.0') }}
+    container_name: docker-socket-proxy
+    restart: unless-stopped
+    mem_limit: 32m
+    environment:
+      CONTAINERS: "1"
+      NETWORKS: "1"
+      EVENTS: "1"
+      POST: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - docker-api
+
   alloy:
     image: {{ alloy_image }}
     container_name: alloy
@@ -464,10 +481,12 @@ services:
 {% endfor %}
 {% endif %}
     command: run --storage.path=/var/lib/alloy/data{{ ' --stability.level=experimental' if _deploy_alloy_wal_max_age | default('') else '' }} /etc/alloy/config.alloy
+    networks:
+      - default
+      - docker-api
     volumes:
       - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - /var/log:/var/log:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - alloy_data:/var/lib/alloy/data
 {% if _deploy_alloy_basic_auth_user | default('') %}
       - ./monitoring/alloy/loki-basic-auth-password:/etc/alloy/loki-basic-auth-password:ro
@@ -500,4 +519,9 @@ volumes:
 {% endif %}
 {% if monitoring_services.alloy | default(false) | bool %}
   alloy_data: {}
+{% endif %}
+{% if monitoring_services.alloy | default(false) | bool %}
+networks:
+  docker-api:
+    internal: true
 {% endif %}

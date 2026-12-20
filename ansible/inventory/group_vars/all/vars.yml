@@ -77,6 +77,8 @@ node_exporter_image: prom/node-exporter:v1.13.1
 cadvisor_image: ghcr.io/google/cadvisor:0.60.6
 loki_image: grafana/loki:3.7.9
 alloy_image: grafana/alloy:v1.21.3
+# Read-only Docker API in front of the socket, for Alloy (POST=0). Tag v0.5.0 = 2026-07-27 release.
+docker_socket_proxy_image: tecnativa/docker-socket-proxy:v0.5.0
 # Grafana was held at 12.3.6 after a never-diagnosed login incident with an OIDC
 # provider (2026-03). On 2026-10-12, 12.4.12 and 13.2.3 were tested and the login
 # worked (no blank page); the incident did not reproduce. Only the login was
