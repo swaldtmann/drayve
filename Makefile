@@ -220,6 +220,10 @@ test-sops: _require-test-driver  ## SOPS secrets integration test (Incus VM; Het
 	@echo "==> Running SOPS integration test (creates a test VM)"
 	@$(MOLECULE) test -s sops
 
+test-monitoring-centre: _require-test-driver  ## Monitoring centre test: Loki ingest behind login + Alloy WAL (Incus VM; Hetzner needs HCLOUD_TOKEN)
+	@echo "==> Running monitoring-centre test (creates a test VM)"
+	@$(MOLECULE) test -s monitoring-centre
+
 test-upgrade: _require-test-driver  ## Upgrade test: baseline tag (DRAYVE_UPGRADE_FROM=vX.Y.Z), then this tree (Incus VM; Hetzner needs HCLOUD_TOKEN)
 	@echo "==> Running upgrade test (creates a test VM)"
 	@$(MOLECULE) test -s upgrade

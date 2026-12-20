@@ -9,12 +9,12 @@ name: Release Gate — Single (manual)
 #
 # Pick one of: basic | auth-none | authentik
 #              | authentik-ldap | light | sops | backup | backup-kedge | integration
-#              | upgrade
+#              | upgrade | monitoring-centre
 #
 # `upgrade` converges a previous release first (tag from the optional input
 # `upgrade_from`; default: the newest release tag), then this branch on top.
 #
-# For a full gate (all 10 scenarios) push a v* tag — see release-gate-matrix.yml.
+# For a full gate (all 11 scenarios) push a v* tag — see release-gate-matrix.yml.
 
 on:
   workflow_dispatch:
@@ -35,6 +35,7 @@ on:
           - backup-kedge
           - integration
           - upgrade
+          - monitoring-centre
       upgrade_from:
         description: "release tag to upgrade from (scenario upgrade only; empty = newest tag)"
         required: false

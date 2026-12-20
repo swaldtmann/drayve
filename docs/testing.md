@@ -2,7 +2,7 @@
 
 The scenarios under `molecule/` (`auth-none`,
 `authentik`, `authentik-ldap`, `backup`, `backup-kedge`, `basic`, `integration`,
-`light`, `sops`, `upgrade`) converge the roles on a real VM, check idempotence, verify with
+`light`, `monitoring-centre`, `sops`, `upgrade`) converge the roles on a real VM, check idempotence, verify with
 Testinfra and tear the VM down again.
 
 Where the VM comes from is chosen by one environment variable,
@@ -114,6 +114,22 @@ In CI, `release-gate-matrix.yml` runs it in group g2 and fetches the tag before 
 run. `release-gate-single.yml` takes the optional input `upgrade_from` (a tag).
 A failure in `prepare` means the baseline itself did not converge; a failure in
 `converge`, `idempotence` or `verify` is the upgrade.
+
+## The `monitoring-centre` scenario
+
+`molecule test -s monitoring-centre` (or `make test-monitoring-centre`) tests the log
+intake of a monitoring centre with real requests, not only templates: light profile plus
+a local Loki, `monitoring_loki_ingest_*` on, a throw-away login (bcrypt hash in
+`molecule.yml`, plain password only in the test). Testinfra calls Traefik on the VM
+(`curl --resolve <ingest-host>:443:127.0.0.1 -k`) and checks: push without or with a wrong
+login 401, push with login 204 and the line found by a query inside the Docker network,
+GET/other methods and path variants never 2xx, read paths (`query`, `labels`, `/ready`,
+`/metrics`) 403 even with a valid login, no host port for Loki. The second half tests the
+sender: Alloy has a WAL and points at `wal-sink`, a name that does not exist yet; the test
+starts a container logging lines, checks that the WAL directory fills, then starts a Loki
+with the network alias `wal-sink` and expects lines written before that moment to arrive.
+Note: this delivery check also passes with Alloy's in-memory retries (about 8 minutes);
+that the WAL is on is covered by the WAL-directory check and the rendered config.
 
 ## Role-level scenarios
 

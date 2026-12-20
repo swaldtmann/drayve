@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Molecule scenario `monitoring-centre` (release gate g2, `make test-monitoring-centre`): real requests against the Loki ingest on a monitoring centre (401 without/with wrong login, 204 with login and the line found in Loki, no 2xx for GET/other methods/path variants, 403 for read paths, no host port) and an Alloy sender whose target is down first (WAL fills, lines arrive once the target is back).
+
 ## [0.17.0] - 2026-12-19
 
 ### Added
