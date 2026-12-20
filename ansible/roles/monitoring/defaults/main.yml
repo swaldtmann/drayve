@@ -79,7 +79,8 @@ monitoring_node_exporter_textfile: false
 # config stays as before. A Go duration (e.g. "48h"): lines that cannot be
 # delivered wait on disk in the alloy_data volume and are sent in order when the
 # receiver answers again; lines older than this are dropped. Keep it below the
-# receiver's retention and below Loki's reject_old_samples_max_age (default 7d).
+# receiver's retention and below Loki's reject_old_samples_max_age (default 7d = 168h;
+# validate-stack refuses a longer value).
 monitoring_loki_wal_max_age: ""
 
 # Extra /etc/hosts entries for the alloy container ("name:IP"), for a Loki URL
@@ -91,9 +92,10 @@ monitoring_alloy_extra_hosts: []
 # When on, Traefik exposes ONLY `POST /loki/api/v1/push` on
 # monitoring_loki_ingest_host, behind basic auth; every other path or method on
 # that host gets 403 (Loki's read API is never reachable from outside).
-# Users are htpasswd lines (bcrypt or apr1) from secrets.yml
+# Users are htpasswd lines (bcrypt only, apr1/MD5 is refused) from secrets.yml
 # (monitoring_loki_ingest_users, roles/secrets), one per sender so each can be
-# revoked alone. Plain passwords never go here.
+# revoked alone. Plain passwords never go here. Use long generated passwords
+# (e.g. `openssl rand -base64 24`) and `htpasswd -nbB -C 12 <name> <password>`.
 monitoring_loki_ingest_enabled: false
 # FQDN of the ingest router. No default: it needs its own DNS record and
 # certificate, so it is named explicitly per site.

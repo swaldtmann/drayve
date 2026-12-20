@@ -210,8 +210,8 @@ def test_dynamic_file_limits_body_and_rate(env):
     assert mids["loki-ingest-rate"]["rateLimit"] == {"average": 20, "burst": 60, "period": "1s"}
 
 
-def test_dynamic_file_deny_middleware_allows_only_loopback(env):
-    assert _dynamic(env)["loki-ingest-deny"]["ipAllowList"]["sourceRange"] == ["127.0.0.1/32"]
+def test_dynamic_file_deny_middleware_allows_only_a_never_used_source(env):
+    assert _dynamic(env)["loki-ingest-deny"]["ipAllowList"]["sourceRange"] == ["192.0.2.0/32"]
 
 
 def test_dynamic_file_without_allowlist_has_no_source_restriction(env):
@@ -417,3 +417,21 @@ def test_extra_hosts_default_empty_and_validated():
     task = _by_name("Assert Alloy extra_hosts")
     assert "monitoring_alloy_extra_hosts" in str(task["ansible.builtin.assert"]["that"])
     assert "monitoring_alloy_extra_hosts" in yaml.safe_load(SCHEMA.read_text())["properties"]
+
+
+def test_assert_accepts_bcrypt_only_not_apr1():
+    task = _by_name("Assert Loki ingest")
+    cond = next(c for c in task["ansible.builtin.assert"]["that"] if "reject('regex'" in c)
+    pattern = re.search(r"reject\('regex', '([^']+)'\)", cond).group(1)
+    rx = re.compile(pattern)
+    for ok in ("a:$2y$10$" + "x" * 30, "a:$2b$12$" + "x" * 30, "a:$2a$10$" + "x" * 30):
+        assert rx.match(ok), ok
+    for bad in ("a:$apr1$salt$hashhash", "a:{SHA}abc", "a:plain", "a:$1$salt$md5crypt"):
+        assert not rx.match(bad), bad
+
+
+def test_ingest_deny_source_is_not_loopback():
+    text = (ROLE / "templates" / "loki-ingest.yml.j2").read_text()
+    deny = text.split("loki-ingest-deny:")[1].split("loki-ingest-allow:")[0]
+    assert "127.0.0.1" not in deny
+    assert "192.0.2.0/32" in deny

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Monitoring centre ingest: `validate-stack` refuses `monitoring_loki_wal_max_age` above 168h (Loki's `reject_old_samples_max_age`; Loki would answer 400 and Alloy would drop the buffered lines silently). The ingest login accepts bcrypt hashes only, `apr1` (MD5) is refused. The deny middleware allows 192.0.2.0/32 (TEST-NET-1) instead of 127.0.0.1, so it cannot fail open behind a local proxy.
+
 ### Added
 - Monitoring centre: `monitoring_loki_ingest_enabled` publishes a Loki ingest through Traefik for other hosts. Only `POST /loki/api/v1/push` on `monitoring_loki_ingest_host` reaches Loki (basic auth from `secrets.yml` `monitoring_loki_ingest_users`, body and rate limit); every other path or method on that host answers 403. Off by default. Optional own entrypoint (`monitoring_loki_ingest_entrypoint`) and source allowlist.
 - Sender buffer: `monitoring_loki_wal_max_age` turns on Alloy's write-ahead log for the Loki client. Alloy v1.21.3 only runs it at `--stability.level=experimental`; the compose command adds the flag when the option is set. Off by default, the Alloy config stays byte-identical.

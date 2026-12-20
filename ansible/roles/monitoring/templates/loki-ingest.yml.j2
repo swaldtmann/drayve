@@ -18,11 +18,13 @@ http:
         average: {{ monitoring_loki_ingest_rate_average }}
         burst: {{ monitoring_loki_ingest_rate_burst }}
         period: 1s
-    # Everything that is not the push path: nobody passes (loopback only).
+    # Everything that is not the push path: nobody passes. The only allowed source is an
+    # address that never occurs (192.0.2.0/32, TEST-NET-1, RFC 5737). Not loopback: behind a
+    # local proxy or in host networking every request would arrive from 127.0.0.1 and pass.
     loki-ingest-deny:
       ipAllowList:
         sourceRange:
-          - "127.0.0.1/32"
+          - "192.0.2.0/32"
 {% if monitoring_loki_ingest_allowlist | length > 0 %}
     loki-ingest-allow:
       ipAllowList:

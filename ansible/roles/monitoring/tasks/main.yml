@@ -169,12 +169,12 @@
       - monitoring_loki_ingest_host | regex_search('^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$') is not none
       - monitoring_loki_ingest_entrypoint | regex_search('^[a-z0-9-]+(,[a-z0-9-]+)*$') is not none
       - monitoring_loki_ingest_users | length > 0
-      - monitoring_loki_ingest_users | reject('regex', '^[A-Za-z0-9._-]+:\$(2[aby]|apr1)\$.+$') | list | length == 0
+      - monitoring_loki_ingest_users | reject('regex', '^[A-Za-z0-9._-]+:\$2[aby]\$.+$') | list | length == 0
     fail_msg: >-
       monitoring_loki_ingest_enabled needs a local Loki, monitoring_loki_ingest_host (FQDN),
       a valid monitoring_loki_ingest_entrypoint and monitoring_loki_ingest_users in
-      secrets.yml: a non-empty list of htpasswd lines "name:<bcrypt or apr1 hash>"
-      (plain passwords and {SHA} are refused).
+      secrets.yml: a non-empty list of htpasswd lines "name:<bcrypt hash>"
+      (plain passwords, {SHA} and apr1/MD5 are refused).
     quiet: true
   when: monitoring_loki_ingest_enabled | bool
   tags: [monitoring]
