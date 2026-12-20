@@ -158,28 +158,35 @@ def test_other_methods_on_push_path_are_no_success(host):
         assert not (200 <= status < 300), (method, status)
 
 
-# Traefik v3 sanitizes paths before routing (merges "//", resolves dot segments), so these reach the
-# push router as the push path itself: allowed with a login (same function), never without one.
-NORMALIZED_PUSH_VARIANTS = ("//loki/api/v1/push",)
+# Traefik v3 sanitizes paths before routing (merges "//", decodes unreserved %-escapes such as %70 = "p"),
+# so these reach the push router as the push path itself: allowed with a login (same function), never
+# without one (runs #233/#234).
+NORMALIZED_PUSH_VARIANTS = ("//loki/api/v1/push", "/loki/api/v1/%70ush")
 # Everything else is a different path: no 2xx with or without a login, nothing reaches Loki.
-FOREIGN_PUSH_VARIANTS = ("/loki/api/v1/push/", "/loki/api/v1/%70ush", "/loki/api/v1/push/../labels",
+FOREIGN_PUSH_VARIANTS = ("/loki/api/v1/push/", "/loki/api/v1/push/../labels",
                          "/LOKI/api/v1/push", "/loki/api/v1/push;x=1")
 
 
 def test_normalized_push_variants_still_need_the_login(host):
-    """A path Traefik normalizes to the push path keeps the login: no login, no push (run #233)."""
+    """A path Traefik normalizes to the push path keeps the login: no login, no push."""
+    bad = []
     for path in NORMALIZED_PUSH_VARIANTS:
         status, _ = _curl(host, path, "POST", body=_push_body("molecule-ingest", "variant-noauth " + path))
-        assert status == 401, (path, status)
+        if status != 401:
+            bad.append((path, status))
+    assert not bad, bad
 
 
 def test_push_path_variants_are_no_success(host):
-    """Pushes through foreign path variants must not reach Loki (here: no 2xx at all)."""
+    """Pushes through foreign path variants must not reach Loki (no 2xx at all). Collects every hit."""
+    bad = []
     for path in FOREIGN_PUSH_VARIANTS:
         for auth in (None, (USER, PASSWORD)):
             status, _ = _curl(host, path, "POST", auth=auth,
                               body=_push_body("molecule-ingest", "variant " + path))
-            assert not (200 <= status < 300), (path, auth, status)
+            if 200 <= status < 300:
+                bad.append((path, "login" if auth else "no login", status))
+    assert not bad, bad
 
 
 def test_variant_lines_did_not_arrive(host):
