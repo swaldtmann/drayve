@@ -171,3 +171,18 @@ def test_docs_name_the_14_day_retention_example():
     doc = (REPO_ROOT / "docs" / "configuration.md").read_text()
     assert "monitoring_loki_retention_period" in doc
     assert "336h" in doc
+
+
+# --- WAL age vs. Loki's reject_old_samples_max_age (default 168h, not set by drayve) ---
+
+
+@pytest.mark.parametrize("age", ["169h", "336h", "10081m", "604801s"])
+def test_wal_age_above_loki_reject_old_samples_is_refused(age):
+    errors = [e for e in _errors(_cfg(monitoring_loki_wal_max_age=age)) if "monitoring_loki_wal_max_age" in e]
+    assert errors
+    assert age in errors[0] and "168h" in errors[0] and "reject_old_samples_max_age" in errors[0]
+
+
+@pytest.mark.parametrize("age", ["168h", "10080m", "604800s", "48h"])
+def test_wal_age_up_to_loki_limit_is_accepted(age):
+    assert _errors(_cfg(monitoring_loki_wal_max_age=age)) == []

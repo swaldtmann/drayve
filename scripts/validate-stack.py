@@ -35,6 +35,9 @@ APP_SLUG_PATTERN = re.compile(r"^[-a-zA-Z0-9_]+$")
 # Monitoring centre / log sender (flat monitoring_* keys, same rules as the monitoring role asserts)
 INGEST_ENTRYPOINT_PATTERN = re.compile(r"^[a-z0-9-]+(,[a-z0-9-]+)*$")
 WAL_AGE_PATTERN = re.compile(r"^([0-9]+(s|m|h))?$")
+# Loki rejects samples older than reject_old_samples_max_age (upstream default 168h; drayve does not
+# set it). A longer WAL age would make Alloy buffer lines Loki then answers with 400 -> dropped, silently.
+LOKI_REJECT_OLD_SAMPLES_MAX_AGE_SECONDS = 168 * 3600
 RETENTION_PATTERN = re.compile(r"^[0-9]+(h|d|w)$")
 EXTRA_HOST_PATTERN = re.compile(
     r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?:([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9a-f:]*:[0-9a-f:]*)$"
@@ -155,6 +158,14 @@ def check_monitoring_centre(config):
             errors.append(
                 f"Invalid monitoring_loki_wal_max_age: '{age}' (empty or a duration like 30m / 48h)"
             )
+        elif age:
+            seconds = int(age[:-1]) * {"s": 1, "m": 60, "h": 3600}[age[-1]]
+            if seconds > LOKI_REJECT_OLD_SAMPLES_MAX_AGE_SECONDS:
+                errors.append(
+                    f"monitoring_loki_wal_max_age: '{age}' is longer than Loki's "
+                    "reject_old_samples_max_age (168h): Loki answers 400 for older lines and "
+                    "Alloy drops them without retry (use 168h or less)"
+                )
 
     if "monitoring_loki_retention_period" in config:
         period = config["monitoring_loki_retention_period"]
