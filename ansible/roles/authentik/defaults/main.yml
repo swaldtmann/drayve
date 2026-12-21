@@ -47,7 +47,8 @@ authentik_branding_src_dir: "{{ ops_secrets_root | default('') }}/{{ authentik_b
 authentik_branding_blueprint_dir: "{{ authentik_config_dir }}/blueprints"
 authentik_branding_blueprint_file: drayve-branding.yaml
 authentik_branding_blueprint_path: "custom/{{ authentik_branding_blueprint_file }}"
-# Files are staged on the host, then streamed into the data volume: /data/media/public/<prefix>/<file>
+# Files are staged on the host, then streamed into the media volume: /data/media/public/<prefix>/<file>
+# (the image links /data/media -> /media, and /media is the volume authentik_media)
 # (authentik's file backend; the blueprint refers to them as "<prefix>/<file>").
 authentik_branding_stage_dir: "{{ authentik_config_dir }}/branding"
 authentik_branding_media_prefix: drayve-branding

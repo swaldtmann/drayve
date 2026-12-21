@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Authentik: `/media` is now a volume (`authentik_media`) on `authentik-server` and `authentik-worker`. The image links `/data/media` to `/media`, which lay in the container layer: branding files (and any media uploaded in the UI) were lost on every container recreate or image change. **Update:** the first deploy creates an empty volume; media of the old container is not carried over automatically (`docs/configuration.md`, Authentik branding). Branding files are re-installed by the deploy itself.
+
 ### Changed
 - Monitoring centre ingest: `validate-stack` refuses `monitoring_loki_wal_max_age` above 168h (Loki's `reject_old_samples_max_age`; Loki would answer 400 and Alloy would drop the buffered lines silently). The ingest login accepts bcrypt hashes only, `apr1` (MD5) is refused. The deny middleware allows 192.0.2.0/32 (TEST-NET-1) instead of 127.0.0.1, so it cannot fail open behind a local proxy.
 

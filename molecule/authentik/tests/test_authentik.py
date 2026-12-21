@@ -422,3 +422,18 @@ def test_branding_app_icons_only_on_existing_apps(host):
     assert by_slug["grafana"] == "drayve-branding/app-icons/grafana.svg"
     assert by_slug["landing"] == "drayve-branding/app-icons/landing.svg"
     assert by_slug["whoami"] == ""
+
+
+def test_branding_logo_survives_server_recreate(host):
+    """/media is a volume: the logo is still served after the server container is recreated."""
+    cur = _api_get(host, "/api/v3/core/brands/current/")
+    url = "http://%s:9000%s" % (_authentik_ip(host), cur["branding_logo"])
+    recreate = host.run("cd /opt/drayve/deploy/stack && docker compose up -d --force-recreate authentik-server")
+    assert recreate.rc == 0, recreate.stderr
+    code = ""
+    for _ in range(60):
+        code = host.run("curl -s -o /dev/null -w '%%{http_code}' %s" % url).stdout.strip()
+        if code == "200":
+            break
+        host.run("sleep 5")
+    assert code == "200"

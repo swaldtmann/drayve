@@ -165,6 +165,8 @@ services:
     shm_size: 512mb
     volumes:
       - authentik_data:/data
+      # the image links /data/media -> /media; without this volume media (branding, icons) dies with the container
+      - authentik_media:/media
     environment:
       - AUTHENTIK_SECRET_KEY=${AUTHENTIK_SECRET_KEY}
       - AUTHENTIK_POSTGRESQL__HOST=authentik-db
@@ -207,6 +209,8 @@ services:
     shm_size: 512mb
     volumes:
       - authentik_data:/data
+      # the image links /data/media -> /media; without this volume media (branding, icons) dies with the container
+      - authentik_media:/media
     environment:
       - AUTHENTIK_SECRET_KEY=${AUTHENTIK_SECRET_KEY}
       - AUTHENTIK_POSTGRESQL__HOST=authentik-db
@@ -426,6 +430,7 @@ volumes:
 {% if auth_provider == 'authentik' %}
   authentik_pg_data: {}
   authentik_data: {}
+  authentik_media: {}
   authentik_redis_data: {}
 {% endif %}
 {% if monitoring_services.prometheus | default(false) | bool %}
