@@ -425,7 +425,8 @@ def test_branding_app_icons_only_on_existing_apps(host):
 
 
 def test_branding_logo_survives_server_recreate(host):
-    """/media is a volume: the logo is still served after the server container is recreated."""
+    """/data/media is a real directory in the volume (migrated from the image's symlink): the logo outlives the container."""
+    assert host.run("docker exec authentik-server test -d /data/media && ! docker exec authentik-server test -L /data/media").rc == 0
     cur = _api_get(host, "/api/v3/core/brands/current/")
     url = "http://%s:9000%s" % (_authentik_ip(host), cur["branding_logo"])
     recreate = host.run("cd /opt/drayve/deploy/stack && docker compose up -d --force-recreate authentik-server")

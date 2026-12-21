@@ -2,7 +2,7 @@
 
 The block renders ``authentik/blueprints/drayve-branding.yaml`` (mounted read-only into the worker at
 ``/blueprints/custom``), ships the logo/favicon/app-icon files into the authentik data volume
-(``/data/media/public/drayve-branding/``, which the image links to ``/media``: a volume of its own) and lets the bootstrap re-apply the blueprint after every run.
+(``/data/media/public/drayve-branding/``) and lets the bootstrap re-apply the blueprint after every run.
 Without the block nothing of that exists: no blueprint, no mount, no file copy, no API call.
 
 Run: ``pytest tests/python/test_authentik_branding.py``
@@ -200,7 +200,7 @@ def test_compose_has_no_blueprint_mount_without_branding(ansible_jinja_env):
     for auth in ({"provider": "authentik"}, {"provider": "authentik", "branding": {}}):
         doc = _compose(ansible_jinja_env, auth=auth)
         for svc in ("authentik-server", "authentik-worker"):
-            assert doc["services"][svc]["volumes"] == ["authentik_data:/data", "authentik_media:/media"]
+            assert doc["services"][svc]["volumes"] == ["authentik_data:/data"]
     # identical to what the template produced before the feature
     plain = _compose(ansible_jinja_env, auth={"provider": "authentik"})
     nokey = _compose(ansible_jinja_env, auth={"provider": "authentik", "admin_group": "x"})
@@ -210,8 +210,8 @@ def test_compose_has_no_blueprint_mount_without_branding(ansible_jinja_env):
 def test_compose_mounts_the_blueprint_read_only_into_the_worker_only(ansible_jinja_env):
     doc = _compose(ansible_jinja_env, auth={"provider": "authentik", "branding": BRANDING})
     assert doc["services"]["authentik-worker"]["volumes"] == [
-        "authentik_data:/data", "authentik_media:/media", "./authentik/blueprints:/blueprints/custom:ro"]
-    assert doc["services"]["authentik-server"]["volumes"] == ["authentik_data:/data", "authentik_media:/media"]
+        "authentik_data:/data", "./authentik/blueprints:/blueprints/custom:ro"]
+    assert doc["services"]["authentik-server"]["volumes"] == ["authentik_data:/data"]
 
 
 def test_role_defaults_are_off_without_the_block():
@@ -438,7 +438,13 @@ def test_schema_documents_the_block():
     assert props["additionalProperties"] is False
 
 
-# --- 3. branding files survive a container recreate -----------------------------------------
+# --- 3. branding files survive a container recreate (symlink /data/media -> /media) --------
+
+# 2026.8.7 is the image the hotfix runs on; its Dockerfile links /data/media -> /media (goauthentik/authentik#20270).
+MEDIA_IMAGE = "ghcr.io/goauthentik/server:2026.8.7"
+MIGRATE_SCRIPT = ROLE / "files" / "migrate-media.sh"
+BRANDING_FILE = "/data/media/public/drayve-branding/logo.svg"  # authentik_branding_media_root + file, as post-deploy.yml
+
 
 def _docker_available() -> bool:
     try:
@@ -447,34 +453,77 @@ def _docker_available() -> bool:
         return False
 
 
-def test_branding_file_survives_container_recreate(ansible_jinja_env, tmp_path):
-    """The image links /data/media -> /media; /media must be a volume, or the files die with the container."""
+@pytest.fixture
+def media_stack(ansible_jinja_env, tmp_path):
+    """Server storage only: the volume mounts of the rendered template, the real image, a sleeping process."""
     if not _docker_available():
         pytest.skip("docker not available")
-    doc = _compose(ansible_jinja_env, auth={"provider": "authentik", "branding": BRANDING})
+    doc = _compose(ansible_jinja_env, auth={"provider": "authentik", "branding": BRANDING}, authentik_image=MEDIA_IMAGE)
     server = doc["services"]["authentik-server"]
     volumes = server["volumes"]
-    # Only the storage of the server is under test: same image + same mounts, a sleeping process instead of the app.
+    assert volumes == ["authentik_data:/data"]
     mini = {
         "name": "drayve-media-" + tmp_path.name[-12:].replace("_", "-").lower(),
         "services": {"ak": {"image": server["image"], "entrypoint": ["sleep", "infinity"], "volumes": volumes}},
         "volumes": {v.split(":")[0]: {} for v in volumes},
     }
     (tmp_path / "compose.yml").write_text(yaml.safe_dump(mini))
-    dest = "/data/media/public/drayve-branding/logo.svg"  # authentik_branding_media_root + file, as post-deploy.yml
     cmd = ["docker", "compose", "-f", str(tmp_path / "compose.yml")]
 
     def run(*args, **kw):
         return subprocess.run([*cmd, *args], capture_output=True, text=True, timeout=300, **kw)
 
-    try:
-        assert run("up", "-d").returncode == 0
-        put = run("exec", "-T", "ak", "sh", "-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "_", dest,
+    def install_file():  # as post-deploy.yml: docker exec as the container user
+        put = run("exec", "-T", "ak", "sh", "-c", 'mkdir -p "$(dirname "$1")" && cat > "$1"', "_", BRANDING_FILE,
                   input="<svg/>\n")
         assert put.returncode == 0, put.stderr
-        assert run("exec", "-T", "ak", "cat", dest).stdout == "<svg/>\n"
-        assert run("up", "-d", "--force-recreate").returncode == 0
-        got = run("exec", "-T", "ak", "cat", dest)
-        assert got.stdout == "<svg/>\n", f"branding file gone after recreate: {got.stderr}"
+
+    def migrate():  # as post-deploy.yml: the script from the role, run as root inside the container
+        return run("exec", "-T", "-u", "0", "ak", "sh", "-s", input=MIGRATE_SCRIPT.read_text())
+
+    run.install_file, run.migrate = install_file, migrate
+    assert run("up", "-d").returncode == 0
+    try:
+        yield run
     finally:
         run("down", "-v")
+
+
+def test_premise_without_migration_the_file_dies_with_the_container(media_stack):
+    """Documents the bug: the image's symlink points into the container layer, not into the volume."""
+    media_stack.install_file()
+    assert media_stack("exec", "-T", "ak", "readlink", "/data/media").stdout.strip() == "/media"
+    assert media_stack("up", "-d", "--force-recreate").returncode == 0
+    assert media_stack("exec", "-T", "ak", "cat", BRANDING_FILE).returncode != 0
+
+
+def test_media_migration_keeps_branding_file_across_recreate(media_stack):
+    media_stack.install_file()
+    first = media_stack.migrate()
+    assert first.returncode == 0, first.stderr
+    assert first.stdout.strip() == "migrated"
+    # a real directory now, owned like the image's /media (authentik 1000:1000, 755), file content intact
+    stat = media_stack("exec", "-T", "ak", "sh", "-c", 'test -d /data/media && ! test -L /data/media && '
+                       'stat -c "%u:%g %a" /data/media "$1"', "_", BRANDING_FILE)
+    assert stat.returncode == 0, stat.stderr
+    assert stat.stdout.split("\n")[:1] == ["1000:1000 755"]
+    assert stat.stdout.split("\n")[1].startswith("1000:1000 ")
+    assert media_stack("exec", "-T", "ak", "cat", BRANDING_FILE).stdout == "<svg/>\n"
+    # second run: nothing to do
+    second = media_stack.migrate()
+    assert second.returncode == 0, second.stderr
+    assert second.stdout.strip() == "unchanged"
+    # the point of it all
+    assert media_stack("up", "-d", "--force-recreate").returncode == 0
+    got = media_stack("exec", "-T", "ak", "cat", BRANDING_FILE)
+    assert got.stdout == "<svg/>\n", f"branding file gone after recreate: {got.stderr}"
+    assert media_stack.migrate().stdout.strip() == "unchanged"
+
+
+def test_media_migration_on_a_fresh_volume_without_media_dir(media_stack):
+    """No symlink and no directory at all: the migration just creates it."""
+    assert media_stack("exec", "-T", "ak", "sh", "-c", "rm /data/media").returncode == 0  # nothing there at all
+    res = media_stack.migrate()
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.strip() == "migrated"
+    assert media_stack("exec", "-T", "ak", "test", "-d", "/data/media").returncode == 0

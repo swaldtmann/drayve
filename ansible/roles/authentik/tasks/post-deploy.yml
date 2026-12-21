@@ -12,6 +12,19 @@
   changed_when: false
   tags: [authentik]
 
+# The image links /data/media -> /media (container layer): media written there dies with the container
+# (goauthentik/authentik#20270; upstream fix #24351, milestone 2027.2). Replace the symlink by a real directory in
+# the volume, once, before anything is written. Server and worker share the volume, one run is enough; authentik
+# resolves the media path on every access, so no restart. Can go once all sites run an image without the symlink
+# (>= 2027.2) and this has run once. Script: files/migrate-media.sh
+- name: Migrate authentik media from the image's symlink to a real directory in the data volume
+  ansible.builtin.command:
+    cmd: docker exec -i -u 0 authentik-server sh -s
+    stdin: "{{ lookup('ansible.builtin.file', 'migrate-media.sh') }}"
+  register: authentik_media_migration
+  changed_when: "'migrated' in authentik_media_migration.stdout"
+  tags: [authentik]
+
 # Branding files go into the data volume (authentik serves them from /data/media/public). Streamed through
 # `docker exec` as the container user, so the ownership is right and parent directories are created on the fly;
 # only differing files are written (idempotent).
