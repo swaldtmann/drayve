@@ -44,6 +44,14 @@ loki.source.file "extra_{{ loop.index }}" {
 loki.write "default" {
   endpoint {
     url = "{{ _alloy_loki_url }}"
+{% if _alloy_loki_wal_max_age | default('') %}
+
+    // With the WAL on, never drop a batch after a fixed number of failed
+    // sends (default: 10 tries, about 8.5 min) and retry at most every 30s,
+    // so buffered lines arrive soon after the receiver is back.
+    max_backoff_retries = 0
+    max_backoff_period  = "30s"
+{% endif %}
 {% if _alloy_loki_basic_auth_user %}
 
     basic_auth {

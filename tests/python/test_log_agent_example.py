@@ -55,6 +55,13 @@ def test_config_has_wal_basic_auth_from_file_and_host_label_from_env():
     assert 'loki.source.journal' in cfg and 'loki.source.docker' in cfg
 
 
+def test_config_endpoint_retries_forever_with_capped_backoff():
+    cfg = (DIR / "config.alloy").read_text()
+    endpoint = cfg.split("endpoint {", 1)[1].split("\n  }\n", 1)[0]
+    assert "max_backoff_retries = 0" in endpoint
+    assert 'max_backoff_period  = "30s"' in endpoint
+
+
 def test_no_plaintext_password_anywhere():
     for p in DIR.iterdir():
         text = p.read_text()
