@@ -447,8 +447,10 @@ BRANDING_FILE = "/data/media/public/drayve-branding/logo.svg"  # authentik_brand
 
 
 def _docker_available() -> bool:
+    # compose is a separate plugin: the CI runner has a docker daemon but no `docker compose`
     try:
-        return subprocess.run(["docker", "info"], capture_output=True, timeout=60).returncode == 0
+        return all(subprocess.run(["docker", *c], capture_output=True, timeout=60).returncode == 0
+                   for c in (["info"], ["compose", "version"]))
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -457,7 +459,7 @@ def _docker_available() -> bool:
 def media_stack(ansible_jinja_env, tmp_path):
     """Server storage only: the volume mounts of the rendered template, the real image, a sleeping process."""
     if not _docker_available():
-        pytest.skip("docker not available")
+        pytest.skip("docker or its compose plugin not available")
     doc = _compose(ansible_jinja_env, auth={"provider": "authentik", "branding": BRANDING}, authentik_image=MEDIA_IMAGE)
     server = doc["services"]["authentik-server"]
     volumes = server["volumes"]
