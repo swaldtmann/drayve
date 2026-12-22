@@ -40,6 +40,12 @@ loki.write "default" {
   endpoint {
     url = sys.env("LOKI_URL")
 
+    // Never drop a batch after a fixed number of failed sends (default: 10 tries,
+    // about 8.5 min) and retry at most every 30s, so buffered lines arrive soon
+    // after the centre is back.
+    max_backoff_retries = 0
+    max_backoff_period  = "30s"
+
     basic_auth {
       username      = sys.env("LOKI_USER")
       password_file = "/etc/alloy/loki-password"

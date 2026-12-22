@@ -354,3 +354,19 @@ def test_schema_documents_extra_log_files():
     assert prop["type"] == "array"
     assert set(prop["items"]["required"]) == {"job", "path"}
     assert prop["items"]["properties"]["path"]["pattern"] == "^/var/log/"
+
+
+# ---- WAL: endpoint must retry forever with a capped backoff ----------------
+
+
+def test_wal_endpoint_never_drops_batches_and_caps_backoff(render_config):
+    rendered = render_config(_alloy_loki_wal_max_age="48h")
+    endpoint = rendered.split("endpoint {", 1)[1].split("\n  }\n", 1)[0]
+    assert "max_backoff_retries = 0" in endpoint
+    assert 'max_backoff_period  = "30s"' in endpoint
+
+
+def test_without_wal_no_backoff_settings_are_rendered(render_config):
+    rendered = render_config()
+    assert "max_backoff" not in rendered
+    assert "min_backoff" not in rendered
