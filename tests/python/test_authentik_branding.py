@@ -27,7 +27,7 @@ ROLE = REPO_ROOT / "ansible" / "roles" / "authentik"
 COMPOSE_DIR = REPO_ROOT / "ansible" / "templates"
 SCHEMA = REPO_ROOT / "config" / "stack.schema.yaml"
 VALIDATOR = REPO_ROOT / "scripts" / "validate-stack.py"
-AUTHENTIK_IMAGE = "ghcr.io/goauthentik/server:2026.8.6"
+AUTHENTIK_IMAGE = "ghcr.io/goauthentik/server:2026.8.7"
 
 BRANDING = {
     "dir": "branding/authentik",

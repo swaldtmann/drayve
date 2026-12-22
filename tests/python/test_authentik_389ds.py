@@ -246,9 +246,9 @@ def _versions(path: Path) -> set[str]:
     return set(re.findall(r"goauthentik/server:(\d+\.\d+\.\d+)", path.read_text()))
 
 
-def test_authentik_pin_is_2026_8_6_everywhere():
+def test_authentik_pin_is_2026_8_7_everywhere():
     files = [VARS, COMPOSE, REPO_ROOT / "molecule" / "authentik" / "molecule.yml",
              REPO_ROOT / "molecule" / "authentik-ldap" / "molecule.yml",
              REPO_ROOT / "docs" / "configuration.md"]
     for f in files:
-        assert _versions(f) == {"2026.8.6"}, f"{f.relative_to(REPO_ROOT)}: {_versions(f)}"
+        assert _versions(f) == {"2026.8.7"}, f"{f.relative_to(REPO_ROOT)}: {_versions(f)}"

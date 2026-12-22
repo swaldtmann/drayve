@@ -157,7 +157,7 @@ services:
       retries: 5
 
   authentik-server:
-    image: {{ authentik_image | default('ghcr.io/goauthentik/server:2026.8.6') }}
+    image: {{ authentik_image | default('ghcr.io/goauthentik/server:2026.8.7') }}
     container_name: authentik-server
     restart: unless-stopped
     mem_limit: {{ mem_authentik_server }}
@@ -199,7 +199,7 @@ services:
       - "traefik.http.services.authentik-outpost.loadbalancer.server.port=9000"
 
   authentik-worker:
-    image: {{ authentik_image | default('ghcr.io/goauthentik/server:2026.8.6') }}
+    image: {{ authentik_image | default('ghcr.io/goauthentik/server:2026.8.7') }}
     container_name: authentik-worker
     restart: unless-stopped
     mem_limit: {{ mem_authentik_worker }}

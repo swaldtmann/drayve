@@ -141,7 +141,7 @@ What drayve renders:
 
 - Compose service `authentik-outpost` (`AUTHENTIK_HOST` = `authentik_url`, `AUTHENTIK_INSECURE=false`,
   `AUTHENTIK_TOKEN` from `.env`), no published ports. Image: `authentik_outpost_image` (default
-  `ghcr.io/goauthentik/proxy:2026.8.6`, pinned; **bump it together with the central Authentik**, the
+  `ghcr.io/goauthentik/proxy:2026.8.7`, pinned; **bump it together with the central Authentik**, the
   outpost version must match the server).
 - Traefik middleware `auth@file`: forwardAuth against `http://authentik-outpost:9000/outpost.goauthentik.io/auth/traefik`
   with `trustForwardHeader`; passes `X-authentik-username`, `X-authentik-groups`, `X-authentik-email`
@@ -402,8 +402,8 @@ Every container image drayve deploys is pinned to exact versions, not to floatin
 | CrowdSec | `crowdsecurity/crowdsec:v1.8.2` | `crowdsec_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2` | `basic` |
 | Landing page (nginx) | `nginx:1.31.11-alpine` | `landing_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2` | `basic` |
 | lldap | `lldap/lldap:v0.6.4` | `lldap_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2`; `molecule/authentik-ldap/molecule.yml` | `authentik-ldap` |
-| Authentik | `ghcr.io/goauthentik/server:2026.8.6` | `authentik_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2`; `molecule/authentik*/molecule.yml` | `authentik` |
-| Authentik proxy outpost (`authentik_remote`) | `ghcr.io/goauthentik/proxy:2026.8.6` | `authentik_outpost_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2`; same version as the central Authentik server | — |
+| Authentik | `ghcr.io/goauthentik/server:2026.8.7` | `authentik_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2`; `molecule/authentik*/molecule.yml` | `authentik` |
+| Authentik proxy outpost (`authentik_remote`) | `ghcr.io/goauthentik/proxy:2026.8.7` | `authentik_outpost_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2`; same version as the central Authentik server | — |
 | Authentik Postgres | `postgres:16.16-alpine` | `authentik_pg_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2`; `molecule/authentik*/molecule.yml` | `authentik` |
 | Authentik Redis | `redis:7.4.11-alpine` | `authentik_redis_image` in `ansible/inventory/group_vars/all/vars.yml`; fallback in `ansible/templates/docker-compose.yml.j2`; `molecule/authentik*/molecule.yml` | `authentik` |
 | Grafana | `grafana/grafana:12.4.12` | `grafana_image` in `ansible/inventory/group_vars/all/vars.yml` and every `molecule/*/molecule.yml` | `authentik` (login) |

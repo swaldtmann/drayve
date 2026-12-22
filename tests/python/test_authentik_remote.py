@@ -234,7 +234,7 @@ def test_compose_has_outpost_but_no_authentik_server(render_compose):
 
 def test_outpost_image_is_pinned_to_server_version(render_compose):
     svc = _outpost(render_compose())
-    assert svc["image"] == "ghcr.io/goauthentik/proxy:2026.8.6"
+    assert svc["image"] == "ghcr.io/goauthentik/proxy:2026.8.7"
     assert svc["container_name"] == "authentik-outpost"
     assert svc["restart"] == "unless-stopped"
 

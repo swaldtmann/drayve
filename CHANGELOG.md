@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- Authentik server and proxy outpost 2026.8.6 -> 2026.8.7. Fixes among others GHSA-jw8g-8f5p-9pwm, GHSA-hp5v-fgcf-jhrh, GHSA-55mc-jpww-xm3p (critical) and GHSA-j3px-vjgh-6p6f (auth bypass in the proxy provider). Sites with `authentik_remote` should update the central Authentik first, then the outposts.
+
 ### Fixed
 - Authentik: media (branding logo/favicon/app icons, anything uploaded in the UI) no longer dies with the container. The image links `/data/media` to `/media`, which lies in the container layer, so a recreate or image change dropped everything written there (goauthentik/authentik#20270; upstream fix #24351, milestone 2027.2). The authentik role's post-deploy now replaces that symlink inside the `authentik_data` volume by a real directory (copying existing media over, owner/mode of the image's authentik user), idempotently, before the branding files are installed. No new volume, no compose change; the layout equals upstream's own compose (`./data:/data`) and stays valid with 2027.2. The step can be dropped once all sites run an image without the symlink (>= 2027.2) and it has run once.
 
