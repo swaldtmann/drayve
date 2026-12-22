@@ -168,6 +168,7 @@ services:
     shm_size: 512mb
     volumes:
       - authentik_data:/data
+{# image links /data/media -> /media (container layer); role post-deploy turns it into a real dir in this volume: goauthentik/authentik#20270, #24351, roles/authentik/tasks/post-deploy.yml #}
     environment:
       - AUTHENTIK_SECRET_KEY=${AUTHENTIK_SECRET_KEY}
       - AUTHENTIK_POSTGRESQL__HOST=authentik-db
