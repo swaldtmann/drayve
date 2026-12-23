@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-23
+
 ### Security
 - Authentik server and proxy outpost 2026.8.6 -> 2026.8.7. Fixes among others GHSA-jw8g-8f5p-9pwm, GHSA-hp5v-fgcf-jhrh, GHSA-55mc-jpww-xm3p (critical) and GHSA-j3px-vjgh-6p6f (auth bypass in the proxy provider). Sites with `authentik_remote` should update the central Authentik first, then the outposts.
 
