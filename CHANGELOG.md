@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Grafana alerting with Slack but without SMTP (`grafana_slack_token` set, `grafana_smtp_host` empty): Grafana 12.4 with a database created by 12.4 exited at start in a restart loop, because the root policy named the built-in contact point `grafana-default-email`, which is called `empty` since 12.4 (databases created by 12.3 still have the old name and kept working). The root receiver is now drayve's own contact point `slack-default` (same channel, token and text as `slack-critical`, the title carries the severity), so it no longer depends on a built-in name. All severities now reach `grafana_alert_slack_channel`; `severity=critical` still goes through `slack-critical`, without duplicates. With SMTP the rendered files are unchanged.
+
+### Changed
+- Deploy: with Grafana enabled, the last step of the deploy role waits up to about 3 minutes for HTTP 200 from Grafana's `/api/health` and fails the deploy with the container state and the last error lines of the Grafana log. Before, a Grafana in a restart loop ended with `failed=0`. It also runs with `--tags monitoring`; check mode skips it.
+- Molecule: `integration` now runs Grafana with Slack without SMTP, `basic` with SMTP + Slack; both check health, restart count and the active root receiver. No scenario had alert delivery configured before.
+
 ## [0.18.0] - 2026-12-23
 
 ### Security
