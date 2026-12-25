@@ -21,10 +21,37 @@ def test_basic_auth_middleware(host):
 
 # === Monitoring: full ===
 
+def _grafana_api(host, path):
+    """GET a Grafana API path from inside the container (no published port)."""
+    cmd = host.run(f"docker exec grafana curl -fsS -u admin:test-grafana-pw http://localhost:3000{path}")
+    assert cmd.rc == 0, cmd.stderr
+    return json.loads(cmd.stdout)
+
+
 def test_grafana_running(host):
-    """Grafana should be running."""
-    cmd = host.run("docker ps --filter name=grafana --format '{{.Status}}'")
-    assert "Up" in cmd.stdout
+    """Grafana should be up without a single restart: a container in a restart
+    loop also shows "Up" for a moment."""
+    state = json.loads(host.check_output("docker inspect grafana"))[0]
+    assert state["State"]["Status"] == "running"
+    assert state["RestartCount"] == 0
+
+
+def test_grafana_health(host):
+    """Grafana should answer /api/health with 200."""
+    code = host.check_output(
+        "docker exec grafana curl -sS -o /dev/null -w '%{http_code}' http://localhost:3000/api/health"
+    )
+    assert code == "200"
+
+
+def test_grafana_root_receiver_with_smtp_and_slack(host):
+    """SMTP + Slack: root is the mail contact point, critical goes to slack-critical."""
+    policy = _grafana_api(host, "/api/v1/provisioning/policies")
+    assert policy["receiver"] == "grafana-smtp-email"
+    assert [r["receiver"] for r in policy["routes"]] == ["slack-critical"]
+    names = {cp["name"] for cp in _grafana_api(host, "/api/v1/provisioning/contact-points")}
+    assert {"grafana-smtp-email", "slack-critical"} <= names
+    assert "slack-default" not in names
 
 
 def test_prometheus_running(host):
