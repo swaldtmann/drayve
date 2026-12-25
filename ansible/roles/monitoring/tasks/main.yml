@@ -446,6 +446,8 @@
 # Optional, gated on grafana_slack_token — off by default, same idiom as the
 # SMTP block above. Wiring severity=critical into policies.yaml happens in the
 # root-policy block further down, alongside the SMTP root receiver.
+# Without SMTP the same file also defines slack-default, the root receiver for
+# everything that is not severity=critical. With SMTP the file is unchanged.
 - name: Assert Grafana alert Slack channel is configured when Slack token is set
   ansible.builtin.assert:
     that:
@@ -482,6 +484,25 @@
                   {{ "{{" }} .Annotations.description {{ "}}" }}
                   <{{ "{{" }} .GeneratorURL {{ "}}" }}|Grafana>
                   {{ "{{" }} end {{ "}}" }}
+      {% if grafana_smtp_host | default('') | length == 0 %}
+        - orgId: 1
+          name: slack-default
+          receivers:
+            - uid: slack-default-1
+              type: slack
+              disableResolveMessage: false
+              settings:
+                recipient: '{{ grafana_alert_slack_channel }}'
+                token: $SLACK_TOKEN
+                username: '{{ grafana_alert_slack_username }}'
+                title: '{{ "{{" }} if .CommonLabels.severity {{ "}}" }}{{ "{{" }} .CommonLabels.severity | toUpper {{ "}}" }}{{ "{{" }} else {{ "}}" }}ALERT{{ "{{" }} end {{ "}}" }} — {{ "{{" }} .CommonLabels.alertname {{ "}}" }} ({{ "{{" }} .CommonLabels.host {{ "}}" }})'
+                text: |
+                  {{ "{{" }} range .Alerts {{ "}}" }}
+                  *{{ "{{" }} .Annotations.summary {{ "}}" }}*
+                  {{ "{{" }} .Annotations.description {{ "}}" }}
+                  <{{ "{{" }} .GeneratorURL {{ "}}" }}|Grafana>
+                  {{ "{{" }} end {{ "}}" }}
+      {% endif %}
     owner: "{{ drayve_user }}"
     group: "{{ drayve_group }}"
     mode: "0644"
@@ -493,9 +514,12 @@
 # Deployed whenever grafana_smtp_host OR grafana_slack_token is set. Without a
 # policies.yaml Grafana falls back to its own built-in default contact point.
 # Root receiver is grafana-smtp-email when SMTP is configured; if only Slack
-# is configured (no SMTP), root stays on Grafana's own built-in default
-# contact point (grafana-default-email) rather than pointing at an undefined
-# receiver. severity=critical additionally routes to Slack with
+# is configured (no SMTP), root is slack-default from the Slack contact-point
+# file above. Never name Grafana's built-in contact point here: it is called
+# grafana-default-email up to Grafana 12.3 and empty since 12.4, an upgraded
+# database may only know the old name, and Grafana exits at start when the
+# root policy names a receiver that does not exist.
+# severity=critical additionally routes to Slack with
 # continue: true (Mail/default AND Slack, no replacement) when Slack is set.
 - name: "Deploy Grafana alert policy (root: SMTP email + Slack critical)"
   ansible.builtin.copy:
@@ -505,7 +529,7 @@
 
       policies:
         - orgId: 1
-          receiver: {{ 'grafana-smtp-email' if (grafana_smtp_host | default('') | length > 0) else 'grafana-default-email' }}
+          receiver: {{ 'grafana-smtp-email' if (grafana_smtp_host | default('') | length > 0) else 'slack-default' }}
           group_by: ['alertname', 'severity']
           group_wait: 30s
           group_interval: 5m

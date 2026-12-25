@@ -217,7 +217,7 @@ Alert delivery is off by default. These are plain Ansible variables (set them in
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `grafana_alert_email_to` | — | Recipient of the alert mail. Required when `grafana_smtp_host` (secret) is set |
-| `grafana_alert_slack_channel` | — | Slack channel (ID or `#name`) for severity=critical alerts. Required when `grafana_slack_token` (secret) is set |
+| `grafana_alert_slack_channel` | — | Slack channel (ID or `#name`) for alerts. Required when `grafana_slack_token` (secret) is set. Without SMTP (`grafana_smtp_host` empty) all severities go to this channel: `severity=critical` through the contact point `slack-critical`, everything else through `slack-default`. With SMTP only `severity=critical` goes to Slack |
 | `grafana_alert_slack_username` | `drayve` | Display name the Slack bot posts under |
 
 #### Central log ingest and sender buffer (Ansible variables)
