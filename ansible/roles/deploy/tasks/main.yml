@@ -833,3 +833,23 @@
     - item.stat is defined
     - not item.stat.exists
   tags: [deploy, dashboards]
+
+# === Grafana health (last on purpose) ===
+# "Verify containers are running" above only prints `docker compose ps`; a
+# container in a restart loop does not fail the deploy there. This check does,
+# and it runs last so a broken Grafana blocks none of the steps above.
+# Handlers normally run after the last role, a failure here would drop them
+# (e.g. "Restart sshd", which the next run would not notify again).
+- name: Run pending handlers before the Grafana health check
+  ansible.builtin.meta: flush_handlers
+  tags: [deploy, monitoring]
+
+# --tags monitoring recreates Grafana too, hence the tag. In that run
+# compose_up is undefined; without a compose file there is no Grafana yet.
+- name: Wait until Grafana answers
+  ansible.builtin.import_tasks: grafana_health.yml
+  when:
+    - monitoring_services.grafana | default(false) | bool
+    - not ansible_check_mode
+    - compose_up is defined or ((_compose_file | default({})).stat | default({})).exists | default(false)
+  tags: [deploy, monitoring]
