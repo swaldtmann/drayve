@@ -256,6 +256,14 @@
   when: _mon_alloy and (_alloy_loki_wal_max_age | length > 0)
   tags: [monitoring]
 
+# Privacy switch: a typo must stop the deploy, not send addresses unmasked.
+- name: Assert monitoring_log_mask_ips is a boolean
+  ansible.builtin.assert:
+    that: monitoring_log_mask_ips | default(false) is boolean
+    fail_msg: "monitoring_log_mask_ips must be a boolean (true/false)"
+    quiet: true
+  tags: [monitoring]
+
 - name: Assert Alloy extra_hosts entries are name:IP
   ansible.builtin.assert:
     that:
