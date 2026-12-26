@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-26
+
 ### Added
 - `monitoring_log_mask_ips` (default `false`): Alloy replaces every IPv4 and IPv6 address in log lines (container logs and `monitoring_extra_log_files`) by `[ip]` before they are sent or buffered in the write-ahead log, for hosts that ship logs to another host. Logs on the host itself stay unchanged. Off, the rendered Alloy config is byte-identical. `validate-stack` and the monitoring role refuse non-booleans. Known limits: `docs/configuration.md`.
 
