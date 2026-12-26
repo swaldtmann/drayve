@@ -83,6 +83,13 @@ monitoring_node_exporter_textfile: false
 # validate-stack refuses a longer value).
 monitoring_loki_wal_max_age: ""
 
+# Mask IP addresses in log lines before Alloy sends them. Off by default, the
+# config stays as before. true: every IPv4 and IPv6 address (private ones too) in
+# container logs and monitoring_extra_log_files is sent as "[ip]"; a port behind it
+# stays. The write-ahead log holds masked lines only. The logs on the host itself
+# (docker logs, the files) keep the addresses. Labels are not touched.
+monitoring_log_mask_ips: false
+
 # Extra /etc/hosts entries for the alloy container ("name:IP"), for a Loki URL
 # whose name only resolves inside a tunnel or a LAN (e.g. a monitoring centre
 # reached over WireGuard). Empty (default): no extra_hosts key.

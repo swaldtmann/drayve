@@ -315,6 +315,14 @@ properties:
       order once the receiver answers; lines older than this are dropped.
     pattern: "^([0-9]+(s|m|h))?$"
 
+  monitoring_log_mask_ips:
+    type: boolean
+    default: false
+    description: >
+      true: Alloy replaces every IPv4 and IPv6 address in log lines (container
+      logs and monitoring_extra_log_files) by "[ip]" before sending or
+      buffering them. Logs on the host itself stay unchanged.
+
   monitoring_loki_ingest_enabled:
     type: boolean
     default: false

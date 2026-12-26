@@ -167,6 +167,11 @@ def check_monitoring_centre(config):
                     "Alloy drops them without retry (use 168h or less)"
                 )
 
+    if "monitoring_log_mask_ips" in config and not isinstance(config["monitoring_log_mask_ips"], bool):
+        errors.append(
+            f"monitoring_log_mask_ips must be a boolean (true/false): '{config['monitoring_log_mask_ips']}'"
+        )
+
     if "monitoring_loki_retention_period" in config:
         period = config["monitoring_loki_retention_period"]
         if not isinstance(period, str) or not RETENTION_PATTERN.match(period):
