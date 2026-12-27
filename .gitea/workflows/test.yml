@@ -27,7 +27,7 @@ jobs:
         run: |
           cd $WORKDIR
           python3 -m pip install -q --break-system-packages pyyaml ansible-lint pytest jinja2
-          ansible-galaxy collection install -r ansible/requirements.yml
+          bash scripts/install-collections.sh
 
       - name: Ansible Lint
         # Runner default shell is `bash -e {0}` without pipefail: the pipe's exit

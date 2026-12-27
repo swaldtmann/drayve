@@ -130,7 +130,7 @@ jobs:
         run: |
           cd "$WORKDIR"
           python3 -m pip install -q --break-system-packages -r requirements.txt
-          ansible-galaxy collection install -r ansible/requirements.yml
+          bash scripts/install-collections.sh
 
       - name: Run full molecule test_sequence per scenario
         if: env.GATE_RUN == 'true' && steps.decide.outputs.run != 'false'

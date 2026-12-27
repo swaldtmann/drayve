@@ -92,7 +92,7 @@ jobs:
         run: |
           cd $WORKDIR
           python3 -m pip install -q --break-system-packages -r requirements.txt
-          ansible-galaxy collection install -r ansible/requirements.yml
+          bash scripts/install-collections.sh
 
       - name: Run full molecule test_sequence
         # Full test_sequence (create+converge+idempotence+verify+destroy). No
