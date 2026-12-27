@@ -1,6 +1,8 @@
 """examples/log-agent: log shipper for hosts that are not drayve hosts (kakapo, prod-hub,
 ewh-odoo-dev, komodo ...) with the same sender behaviour as the drayve monitoring role:
-login from a password FILE (never inline), write-ahead log, host label.
+login from a password FILE (never inline), write-ahead log, host label. IP addresses are
+masked with the same expressions as ``monitoring_log_mask_ips`` in the role; the corpus and the
+run with a real Alloy are in ``test_alloy_mask_ips.py``.
 
 Run: ``pytest tests/python/test_log_agent_example.py``
 """
@@ -12,7 +14,9 @@ from pathlib import Path
 
 import yaml
 
-DIR = Path(__file__).resolve().parents[2] / "examples" / "log-agent"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DIR = REPO_ROOT / "examples" / "log-agent"
+ROLE_TEMPLATE = REPO_ROOT / "ansible" / "roles" / "monitoring" / "templates" / "alloy-config.alloy.j2"
 
 
 def _compose():
@@ -90,3 +94,27 @@ def test_compose_alloy_uses_socket_proxy_not_docker_socket():
     cfg = (DIR / "config.alloy").read_text()
     assert "unix:///var/run/docker.sock" not in cfg
     assert cfg.count("tcp://docker-socket-proxy:2375") == 2
+
+
+def _mask_block(text: str) -> str:
+    blocks = re.findall(r'^loki\.process "mask_ips" \{\n.*?^\}\n', text, re.M | re.S)
+    assert len(blocks) == 1, f'expected one loki.process "mask_ips", found {len(blocks)}'
+    return blocks[0]
+
+
+def test_masking_is_byte_identical_to_the_role():
+    role = _mask_block(ROLE_TEMPLATE.read_text())
+    assert role.count("stage.replace {") == 3
+    assert _mask_block((DIR / "config.alloy").read_text()) == role
+
+
+def test_every_source_goes_through_the_masking():
+    cfg = (DIR / "config.alloy").read_text()
+    sources = re.findall(r'^(loki\.source\.\w+ "\w+") \{\n(.*?)^\}', cfg, re.M | re.S)
+    assert {name.split()[0] for name, _ in sources} == {"loki.source.docker", "loki.source.journal"}
+    for name, body in sources:
+        targets = re.findall(r"forward_to\s*=\s*(.*)", body)
+        assert targets == ["[loki.process.mask_ips.receiver]"], f"{name} sends to {targets}"
+    # The masking component is the only one that talks to loki.write.
+    assert cfg.count("loki.write.default.receiver") == 1
+    assert "loki.write.default.receiver" in _mask_block(cfg)
