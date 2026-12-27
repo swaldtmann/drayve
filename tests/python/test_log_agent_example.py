@@ -36,6 +36,10 @@ def test_compose_runs_alloy_with_experimental_level_for_the_wal():
     assert "alloy_data" in _compose()["volumes"]
 
 
+def test_compose_disables_the_usage_report_to_grafana():
+    assert "--disable-reporting" in _compose()["services"]["alloy"]["command"].split()
+
+
 def test_compose_mounts_password_as_file_and_reads_settings_from_env_file():
     svc = _compose()["services"]["alloy"]
     assert any("secrets/loki-password:/etc/alloy/loki-password:ro" in v for v in svc["volumes"])

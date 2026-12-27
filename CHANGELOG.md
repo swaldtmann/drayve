@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - `examples/log-agent`: container logs and the systemd journal go through the same IP masking as `monitoring_log_mask_ips` (always on), so no address reaches the write-ahead log or the centre. A test keeps the block byte-identical to the role. Existing copies of the example need the new `config.alloy`.
+- `examples/log-agent`: Alloy runs with `--disable-reporting`, so it sends no usage report to Grafana Labs.
 
 ## [0.19.0] - 2026-12-26
 

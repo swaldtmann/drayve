@@ -4,7 +4,8 @@ Log shipper for hosts that are not drayve hosts. Same sender behaviour as the dr
 `light` profile: login, host label, write-ahead log for outages.
 
 Every IPv4 and IPv6 address in a line becomes `[ip]` before the line is buffered or sent, always on, with the expressions
-of `monitoring_log_mask_ips` (limits: `docs/configuration.md`). Logs on the host itself stay unchanged. Other personal
+of `monitoring_log_mask_ips` (limits: `docs/configuration.md`). Not recognised: addresses with dashes in provider host
+names (`192-0-2-7.dyn.example.net`), IPv6 with URL-encoded colons (`%3A`) and IPv6 reverse names (`ip6.arpa`). Logs on the host itself stay unchanged. Other personal
 data (mail addresses, user names) is not touched: drop such containers in `discovery.relabel "containers"`. A new source
 must forward to `loki.process.mask_ips.receiver`, never to `loki.write`.
 
