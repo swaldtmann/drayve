@@ -27,13 +27,41 @@ loki.source.docker "containers" {
   host             = "tcp://docker-socket-proxy:2375"
   targets          = discovery.relabel.containers.output
   refresh_interval = "5s"
-  forward_to       = [loki.write.default.receiver]
+  forward_to       = [loki.process.mask_ips.receiver]
 }
 
 loki.source.journal "host" {
   max_age    = "12h"
   labels     = {job = "journal"}
+  forward_to = [loki.process.mask_ips.receiver]
+}
+
+// Every source goes through here, so no address reaches loki.write or its
+// write-ahead log. Only capture groups are replaced. When in doubt the
+// expressions mask too much; tests/python/test_alloy_mask_ips.py has the corpus.
+loki.process "mask_ips" {
   forward_to = [loki.write.default.receiver]
+
+  // IPv4, also inside IPv6 (::ffff:1.2.3.4). Any run of four or more dotted
+  // numbers. First, so that the IPv6 stages never see half an IPv4 address.
+  stage.replace {
+    expression = `((?:[0-9a-fA-F:]*::(?:[0-9a-fA-F]+:)*|(?:[0-9a-fA-F]{1,4}:){6})?[0-9]+(?:\.[0-9]+){3,})`
+    replace    = "[ip]"
+  }
+
+  // IPv6: two or more groups before "::", or eight groups; then the short forms
+  // with one group before "::". Public, ULA and link-local prefixes (2xxx, 3xxx,
+  // fc-ff) match even when glued to other text (colour codes, "\n").
+  stage.replace {
+    expression = `((?:\b[0-9a-fA-F]{1,4}|[23][0-9a-fA-F]{3}|[fF][c-fC-F][0-9a-fA-F]{2})(?:(?::[0-9a-fA-F]+)+::(?:[0-9a-fA-F]+(?::[0-9a-fA-F]+)*)?|(?::[0-9a-fA-F]+){7,})|(?:[23][0-9a-fA-F]{3}|[fF][c-fC-F][0-9a-fA-F]{2})::(?:[0-9a-fA-F]+(?::[0-9a-fA-F]+)*)?|\b[0-9a-fA-F]{1,4}::(?:[0-9a-fA-F]+(?::[0-9a-fA-F]+)*\b|\B))`
+    replace    = "[ip]"
+  }
+
+  // IPv6 starting with "::" (::1, ::ffff:cb00:7109), but not foo::bar.
+  stage.replace {
+    expression = `(?:^|[^0-9A-Za-z_])(::(?:[0-9a-fA-F]+(?::[0-9a-fA-F]+)*\b|\B))`
+    replace    = "[ip]"
+  }
 }
 
 loki.write "default" {
