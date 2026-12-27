@@ -71,7 +71,7 @@ stack:
 | Variable                          | Default                                              | Notes                                       |
 |-----------------------------------|------------------------------------------------------|---------------------------------------------|
 | `backup_kedge_repo`               | `https://github.com/swaldtmann/kedge.git`            | Public GitHub mirror (readable without login); override with a mirror the host can read |
-| `backup_kedge_version`            | `v0.5.1`                                             | Pin to a tag, never `main`                  |
+| `backup_kedge_version`            | `v0.6.4`                                             | Pin to a tag, never `main`                  |
 | `backup_kedge_install_dir`        | `/opt/kedge`                                         |                                             |
 | `backup_kedge_env_file`           | `/root/.kedge.env`                                   | mode 0600, root-owned                       |
 | `backup_kedge_log_file`           | `/var/log/kedge.log`                                 |                                             |

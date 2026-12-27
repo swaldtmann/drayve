@@ -385,10 +385,16 @@ def test_defaults_pin_kedge_version():
 
 
 def test_defaults_kedge_version_and_source():
-    """v0.5.1 from the public GitHub mirror (the Forge needs a login)."""
+    """v0.6.4 (exact volume names) from the public GitHub mirror (the Forge needs a login)."""
     defaults = yaml.safe_load(DEFAULTS_FILE.read_text())
-    assert defaults["backup_kedge_version"] == "v0.5.1"
+    assert defaults["backup_kedge_version"] == "v0.6.4"
     assert defaults["backup_kedge_repo"] == "https://github.com/swaldtmann/kedge.git"
+
+
+def test_molecule_kedge_scenario_uses_role_default():
+    """The release gate must test the version drayve ships, not an old pin."""
+    scenario = DEFAULTS_FILE.parents[4] / "molecule" / "backup-kedge" / "molecule.yml"
+    assert "backup_kedge_version" not in scenario.read_text()
 
 
 def test_kedge_clone_never_prompts_for_credentials():

@@ -17,7 +17,7 @@ backup_sftp_path: ""
 # (or, without GIT_TERMINAL_PROMPT=0, hangs on a username prompt). Sites can
 # override backup_kedge_repo, e.g. to a self-hosted mirror the host can read.
 backup_kedge_repo: "https://github.com/swaldtmann/kedge.git"
-backup_kedge_version: "v0.5.1"
+backup_kedge_version: "v0.6.4"
 backup_kedge_install_dir: /opt/kedge
 backup_kedge_env_file: /root/.kedge.env
 backup_kedge_log_file: /var/log/kedge.log
