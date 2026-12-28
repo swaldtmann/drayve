@@ -18,6 +18,9 @@ authentik_ldap_bind_dn: "{{ auth.ldap.bind_dn | default('') }}"
 authentik_ldap_readonly: "{{ auth.ldap.readonly | default(true) | bool }}"
 authentik_ldap_sync_interval: "{{ auth.ldap.sync_interval | default(60) }}"
 authentik_ldap_start_tls: "{{ auth.ldap.start_tls | default(false) | bool }}"
+# true: a password changed in Authentik is written to the LDAP server (the bind account needs write
+# access to userPassword there; drayve does not set that up).
+authentik_ldap_password_writeback: "{{ auth.ldap.password_writeback | default(false) | bool }}"
 
 # LDAP Source layout — defaults fit a 389-DS (nsPerson accounts, entryUUID, groupOfNames).
 # Override per stack in auth.ldap.* (see config/stack.schema.yaml).

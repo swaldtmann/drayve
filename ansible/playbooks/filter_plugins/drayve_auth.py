@@ -1,4 +1,4 @@
-"""Validation of auth.provider, auth.remote (authentik_remote) and security.trusted_proxies.
+"""Validation of auth.provider, auth.remote (authentik_remote), auth.ldap.password_writeback and security.trusted_proxies.
 
 One implementation for two callers:
 
@@ -126,6 +126,13 @@ def check_auth(auth) -> tuple[list[str], list[str]]:
 
     if provider == "authentik_remote":
         _check_authentik_remote(auth, errors)
+
+    ldap = auth.get("ldap")
+    if isinstance(ldap, dict) and "password_writeback" in ldap and not isinstance(ldap["password_writeback"], bool):
+        errors.append(
+            "auth.ldap.password_writeback must be a boolean (true/false), "
+            f"got {type(ldap['password_writeback']).__name__}"
+        )
     return errors, warnings
 
 
