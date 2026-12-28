@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-28
+
 ### Changed
 - kedge default `backup_kedge_version` raised from `v0.5.1` to `v0.6.4`: volumes are resolved by the exact compose name. Before, on a host with several stacks, a backup could contain another stack's volume. Also new since `v0.5.1`: only services that were running before are started again after a backup, `restore.sh` exits 1 when a database import failed, and each run writes `/var/lib/kedge/<stack>.version`. Takes effect with `make backup-deploy`; sites that set `backup_kedge_version` keep their pin.
 - Molecule scenario `backup-kedge` installs the role default instead of an old fixed version, so the release gate tests what drayve ships.
