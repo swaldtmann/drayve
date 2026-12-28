@@ -162,13 +162,14 @@
 # === Base directories ===
 - name: Create directory structure
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "{{ item.path }}"
     state: directory
     owner: "{{ drayve_user }}"
     group: "{{ drayve_group }}"
-    mode: "0755"
+    mode: "{{ item.mode }}"
   loop:
-    - "{{ drayve_root }}"
-    - "{{ drayve_deploy_dir }}"
-    - "{{ drayve_config_dir }}"
+    - { path: "{{ drayve_root }}", mode: "0755" }
+    # .env and rendered configs live here: closed for other local accounts
+    - { path: "{{ drayve_deploy_dir }}", mode: "0750" }
+    - { path: "{{ drayve_config_dir }}", mode: "0755" }
   tags: [bootstrap]

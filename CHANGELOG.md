@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- The deploy directory (`/opt/drayve/deploy/stack`) is created with mode `0750` instead of `0755`, so other local accounts cannot read rendered configs there. Before, every deploy also reset a stricter mode set by hand. Local accounts outside the `drayve` group that read files in this directory lose access.
+
 ## [0.19.1] - 2026-12-28
 
 ### Changed
