@@ -71,10 +71,19 @@ All templates and scripts read one derived variable, `drayve_hosts.<service>` (d
 | `provider` | string | `basic` | `none` — no auth. `basic` — HTTP basic auth. `authentik` — enterprise SSO. `authentik_remote` — no Authentik on this host, own proxy outpost against a central Authentik on another host (see below) |
 | `lldap` | bool | `false` | Deploy LLDAP as user backend (authentik only) |
 | `lldap_base_dn` | string | `DC=drayve,DC=local` | LDAP base DN (authentik + lldap only) |
-| `ldap` | object | — | Authentik only: LDAP source. Keys: `host`, `port` (636 = LDAPS), `base_dn`, `bind_dn`, `start_tls`, `readonly`, `sync_interval`; layout (defaults for 389-DS): `user_dn` (`ou=people`), `group_dn` (`ou=groups`), `user_filter`, `group_filter`, `uniqueness_field` (`entryUUID`), `group_membership_field` (`member`), `user_mappings`, `group_name_attr` (`cn`), `tls_ca_name` (name of a CA keypair in Authentik; empty = server certificate not verified). The bind password comes from `ldap_bind_password` in `secrets.yml` |
+| `ldap` | object | — | Authentik only: LDAP source. Keys: `host`, `port` (636 = LDAPS), `base_dn`, `bind_dn`, `start_tls`, `readonly`, `sync_interval`, `password_writeback` (default `false`, see [LDAP password writeback](#ldap-password-writeback-authldappassword_writeback)); layout (defaults for 389-DS): `user_dn` (`ou=people`), `group_dn` (`ou=groups`), `user_filter`, `group_filter`, `uniqueness_field` (`entryUUID`), `group_membership_field` (`member`), `user_mappings`, `group_name_attr` (`cn`), `tls_ca_name` (name of a CA keypair in Authentik; empty = server certificate not verified). The bind password comes from `ldap_bind_password` in `secrets.yml` |
 | `branding` | object | — | Authentik only: optional branding, see [Authentik branding](#authentik-branding-authbranding). Keys: `dir` (required), `title`, `flow_title`, `logo`, `favicon`, `css`, `theme`, `app_icons` |
 | `remote.portal_url` | string | — | Portal URL of the central Authentik, `https://` only; used for the landing-page link (optional; without it the landing page shows no auth card) |
 | `remote.authentik_url` | string | — | `authentik_remote` only, **required**: `https://` origin of the central Authentik (host and optional port, no path), e.g. `https://auth.authbox.org`. The site's `authentik-outpost` container connects there. The keys `forward_auth_url` and `cookie_domain` of the first `authentik_remote` design are refused |
+
+#### LDAP password writeback (`auth.ldap.password_writeback`)
+
+Boolean, default `false`. With `true`, a password that is changed or reset in Authentik is also written to the LDAP server (`sync_users_password` of the LDAP source `drayve-ldap`).
+
+- The bind account (`bind_dn`) needs write access to `userPassword` of the user entries. drayve does not set this up; grant it on the LDAP server first. If the LDAP server refuses the write, Authentik refuses the password change.
+- With `false`, the old LDAP password stays valid after a password change in Authentik: services that log in against LDAP directly still accept it, and so does Authentik. drayve sets `password_login_update_internal_password` on the source, so a login with the old password succeeds through an LDAP bind and is then stored in Authentik again.
+- Every deploy writes the configured value to the LDAP source. A switch set by hand in the Authentik admin UI is lost with the next deploy; set it here.
+- The key `readonly` has no influence on this.
 
 #### Authentik branding (`auth.branding`)
 

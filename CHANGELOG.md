@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `auth.ldap.password_writeback` (default `false`): with `true`, a password changed in Authentik is also written to the LDAP server (`sync_users_password` of the LDAP source). Before, the bootstrap set this to off on every deploy, also when it had been switched on by hand, and the old LDAP password stayed valid after a change. Sites that switched it on by hand must set the key, otherwise the next deploy still turns it off. The bind account needs write access to `userPassword`; drayve does not set that up. `validate-stack` and the Ansible preflight refuse non-booleans. See `docs/configuration.md`.
+
 ### Security
 - The deploy directory (`/opt/drayve/deploy/stack`) is created with mode `0750` instead of `0755`, so other local accounts cannot read rendered configs there. Before, every deploy also reset a stricter mode set by hand. Local accounts outside the `drayve` group that read files in this directory lose access.
 

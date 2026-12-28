@@ -30,6 +30,7 @@ LDAP_BASE_DN = "{{ authentik_ldap_base_dn }}"
 LDAP_BIND_DN = "{{ authentik_ldap_bind_dn }}"
 LDAP_SYNC_INTERVAL = {{ authentik_ldap_sync_interval }}
 LDAP_START_TLS = {{ authentik_ldap_start_tls | bool | ternary('True', 'False') }}
+LDAP_PASSWORD_WRITEBACK = {{ authentik_ldap_password_writeback | default(false) | bool | ternary('True', 'False') }}
 LDAP_USER_DN = {{ authentik_ldap_user_dn | tojson }}
 LDAP_GROUP_DN = {{ authentik_ldap_group_dn | tojson }}
 LDAP_USER_FILTER = {{ authentik_ldap_user_filter | tojson }}
@@ -523,7 +524,7 @@ def ensure_ldap_source(api, bind_password):
         "bind_password": bind_password,
         "base_dn": LDAP_BASE_DN,
         "sync_users": True,
-        "sync_users_password": False,  # No writeback to read-only DS389
+        "sync_users_password": LDAP_PASSWORD_WRITEBACK,  # Write password changes back to LDAP
         "password_login_update_internal_password": True,  # Import on first login
         "sync_groups": True,
         "user_property_mappings": user_mappings,

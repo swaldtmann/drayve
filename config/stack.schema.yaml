@@ -157,6 +157,12 @@ properties:
             type: boolean
             description: Use StartTLS on a plain port instead of LDAPS (port 636 always means LDAPS).
             default: false
+          password_writeback:
+            type: boolean
+            description: >
+              Write a password changed in Authentik to the LDAP server. The bind account needs write access to
+              userPassword (not set up by drayve). false = the old LDAP password keeps working after a change.
+            default: false
           user_dn:
             type: string
             description: User subtree relative to base_dn (empty = whole base_dn).
