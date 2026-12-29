@@ -90,9 +90,13 @@ bouncer_watchdog_check_url: "https://{{ (landing_domain | default('', true)) or 
 # Pin the probe to this IP (curl --resolve <host>:<port>:<ip>) so it hits THIS
 # host's Traefik even when the public DNS name of drayve_domain points to
 # another server. Host name stays in the URL (SNI + Host routing intact).
-# Traefik publishes 443 (and 80) on the host, so loopback is correct. Set to
-# "" to probe via public DNS as before.
-bouncer_watchdog_resolve_ip: "127.0.0.1"
+# Traefik publishes 443 (and 80) on all host addresses by default, so loopback
+# is correct. With traefik_bind_address set, Traefik does not listen on loopback
+# and the probe follows that address (curl --resolve takes IPv6 in brackets).
+# Wildcards are mapped to loopback of the same family: "[::]" publishes on IPv6
+# only. Set to "" to probe via public DNS as before.
+bouncer_watchdog_resolve_ip: >-
+  {{ {'': '127.0.0.1', '0.0.0.0': '127.0.0.1', '[::]': '[::1]'}.get(traefik_bind_address, traefik_bind_address) }}
 bouncer_watchdog_interval_seconds: 30
 bouncer_watchdog_threshold_seconds: 60
 bouncer_watchdog_curl_timeout: 10
