@@ -137,6 +137,13 @@ traefik_access_log_drop_request_path: false
 # instead of all addresses. Empty = all addresses. IPv4, or IPv6 in brackets.
 traefik_bind_address: ""
 
+# Maximum size of the request headers in bytes, on every entrypoint (web,
+# websecure, extra). Larger requests are rejected. Traefik's own default is 1 MiB
+# per request, which lets a few hundred unfinished requests fill mem_traefik.
+# 0 = keep Traefik's default. Keep the fallback in config/traefik/traefik.yml.j2
+# in sync.
+traefik_max_header_bytes: 65536
+
 # CIDR / IP list. Not empty: ipAllowList middleware `entrypoint-allowlist`
 # (file provider) as FIRST middleware of the websecure entrypoint. Does not
 # apply to the `web` entrypoint (port 80 only redirects to https).

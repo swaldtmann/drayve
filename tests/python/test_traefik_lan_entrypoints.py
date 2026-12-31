@@ -101,6 +101,7 @@ def test_traefik_default_byte_identical(crowdsec, clacks):
         traefik_extra_entrypoints=[],
     )
     old = _traefik(PRE_TRAEFIK, **ctx)
+    ctx["traefik_max_header_bytes"] = explicit["traefik_max_header_bytes"] = 0  # on by default
     assert _traefik(**ctx) == old
     assert _traefik(**explicit) == old
 
@@ -230,7 +231,7 @@ def test_extra_entrypoint_static_config():
     out = _traefik(traefik_extra_entrypoints=[LAN])
     assert _ep(out, "lan") == {
         "address": ":8443",
-        "http": {"middlewares": ["lan-allowlist@file"]},
+        "http": {"maxHeaderBytes": 65536, "middlewares": ["lan-allowlist@file"]},
     }
     # the built-in entrypoints stay as they were
     assert _ep(out, "websecure") == _ep(_traefik(), "websecure")
@@ -243,9 +244,10 @@ def test_extra_entrypoint_gets_clacks_but_not_crowdsec():
 
 def test_extra_entrypoint_without_allowlist_or_clacks_has_no_middlewares():
     ep = {k: v for k, v in LAN.items() if k != "allowlist"}
-    assert _ep(_traefik(traefik_extra_entrypoints=[ep]), "lan") == {"address": ":8443"}
+    bare = {"address": ":8443", "http": {"maxHeaderBytes": 65536}}
+    assert _ep(_traefik(traefik_extra_entrypoints=[ep]), "lan") == bare
     out = _traefik(traefik_extra_entrypoints=[dict(ep, allowlist=[])])
-    assert _ep(out, "lan") == {"address": ":8443"}
+    assert _ep(out, "lan") == bare
 
 
 def test_extra_entrypoint_port_publish(ansible_jinja_env):
@@ -303,6 +305,7 @@ def test_validate_accepts_defaults_and_full_config(ansible_available, tmp_path):
         traefik_access_log_drop_client_ip=True,
         traefik_access_log_drop_request_path=True,
         traefik_bind_address="10.0.0.5",
+        traefik_max_header_bytes=131072,
         traefik_entrypoint_allowlist=["10.0.0.0/8", "fd00::/8", "192.0.2.7"],
         traefik_extra_entrypoints=[LAN, dict(LAN, name="lan-2", container_port=9443, host_port=9443)],
     )
@@ -317,6 +320,10 @@ def test_validate_accepts_defaults_and_full_config(ansible_available, tmp_path):
     ("traefik_entrypoint_allowlist", "10.0.0.0/8", "traefik_entrypoint_allowlist"),
     ("traefik_entrypoint_allowlist", ["10.0.0.0/8", "lan"], "traefik_entrypoint_allowlist"),
     ("traefik_extra_entrypoints", {"name": "lan"}, "traefik_extra_entrypoints"),
+    ("traefik_max_header_bytes", "64k", "traefik_max_header_bytes"),
+    ("traefik_max_header_bytes", True, "traefik_max_header_bytes"),
+    ("traefik_max_header_bytes", 1024, "traefik_max_header_bytes"),
+    ("traefik_max_header_bytes", -1, "traefik_max_header_bytes"),
 ])
 def test_validate_rejects_bad_top_level(ansible_available, tmp_path, var, value, needle):
     r = _validate(tmp_path, **{var: value})
@@ -381,6 +388,37 @@ def test_docs_and_changelog_mention_every_variable():
         "traefik_bind_address",
         "traefik_entrypoint_allowlist",
         "traefik_extra_entrypoints",
+        "traefik_max_header_bytes",
     ):
         assert var in docs, var
         assert var in log, var
+
+
+# ---- 8) traefik_max_header_bytes ----
+
+@pytest.mark.parametrize("ctx,expected", [
+    ({}, 65536),
+    ({"traefik_max_header_bytes": 131072}, 131072),
+    ({"crowdsec_enabled": False}, 65536),
+    ({"clacks_enabled": True, "traefik_entrypoint_allowlist": ["10.0.0.0/8"]}, 65536),
+])
+@pytest.mark.parametrize("allowlist", [[], ["10.0.0.0/8"]])
+def test_max_header_bytes_on_every_entrypoint(ctx, expected, allowlist):
+    out = _traefik(traefik_extra_entrypoints=[{**LAN, "allowlist": allowlist}], **ctx)
+    eps = yaml.safe_load(out)["entryPoints"]
+    assert set(eps) == {"web", "websecure", "lan"}
+    assert {n: e.get("http", {}).get("maxHeaderBytes") for n, e in eps.items()} == {
+        n: expected for n in eps
+    }
+    assert out.count("\n    http:\n") == len(eps)  # never a duplicate key
+
+
+def test_max_header_bytes_zero_keeps_traefik_default():
+    assert "maxHeaderBytes" not in _traefik(
+        traefik_max_header_bytes=0, traefik_extra_entrypoints=[LAN]
+    )
+
+
+def test_max_header_bytes_template_and_role_default_match():
+    role = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())
+    assert role["traefik_max_header_bytes"] == _ep(_traefik(), "websecure")["http"]["maxHeaderBytes"]

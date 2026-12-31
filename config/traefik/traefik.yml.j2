@@ -1,3 +1,4 @@
+{% set max_header_bytes = traefik_max_header_bytes | default(65536) | int %}
 api:
   dashboard: true
 
@@ -13,14 +14,21 @@ entryPoints:
   web:
     address: ":80"
     http:
+{% if max_header_bytes > 0 %}
+      maxHeaderBytes: {{ max_header_bytes }}
+{% endif %}
       redirections:
         entryPoint:
           to: websecure
           scheme: https
   websecure:
     address: ":443"
-{% if crowdsec_enabled | default(true) or clacks_enabled | default(false) or traefik_entrypoint_allowlist | default([]) | length > 0 %}
+{% if crowdsec_enabled | default(true) or clacks_enabled | default(false) or traefik_entrypoint_allowlist | default([]) | length > 0 or max_header_bytes > 0 %}
     http:
+{% if max_header_bytes > 0 %}
+      maxHeaderBytes: {{ max_header_bytes }}
+{% endif %}
+{% if crowdsec_enabled | default(true) or clacks_enabled | default(false) or traefik_entrypoint_allowlist | default([]) | length > 0 %}
       middlewares:
 {% if traefik_entrypoint_allowlist | default([]) | length > 0 %}
         - entrypoint-allowlist@file
@@ -32,6 +40,7 @@ entryPoints:
         - clacks@file
 {% endif %}
 {% endif %}
+{% endif %}
     forwardedHeaders:
       trustedIPs:
         - "172.16.0.0/12"
@@ -41,14 +50,19 @@ entryPoints:
 {% for ep in traefik_extra_entrypoints | default([]) %}
   {{ ep.name }}:
     address: ":{{ ep.container_port }}"
-{% if ep.allowlist | default([]) | length > 0 or clacks_enabled | default(false) %}
+{% if ep.allowlist | default([]) | length > 0 or clacks_enabled | default(false) or max_header_bytes > 0 %}
     http:
+{% if max_header_bytes > 0 %}
+      maxHeaderBytes: {{ max_header_bytes }}
+{% endif %}
+{% if ep.allowlist | default([]) | length > 0 or clacks_enabled | default(false) %}
       middlewares:
 {% if ep.allowlist | default([]) | length > 0 %}
         - {{ ep.name }}-allowlist@file
 {% endif %}
 {% if clacks_enabled | default(false) %}
         - clacks@file
+{% endif %}
 {% endif %}
 {% endif %}
 {% endfor %}
