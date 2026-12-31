@@ -27,6 +27,17 @@
       brackets, got: {{ traefik_bind_address | default('') }}
     quiet: true
 
+- name: Validate traefik_max_header_bytes
+  ansible.builtin.assert:
+    that:
+      - traefik_max_header_bytes | default(65536) is integer
+      - traefik_max_header_bytes | default(65536) is not boolean
+      - traefik_max_header_bytes | default(65536) == 0 or traefik_max_header_bytes | default(65536) >= 8192
+    fail_msg: >-
+      traefik_max_header_bytes must be 0 (Traefik default) or an integer of at
+      least 8192, got: {{ traefik_max_header_bytes | default(65536) }}
+    quiet: true
+
 - name: Validate traefik_entrypoint_allowlist
   ansible.builtin.assert:
     that:

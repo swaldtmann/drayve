@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- Traefik limits request headers to 64 KiB on every entrypoint (`traefik_max_header_bytes`, default `65536`); larger requests get 431 (over HTTP/2 the connection may be closed instead). Before, Traefik's default of 1 MiB per request applied, so a few hundred unfinished requests could exceed the container's memory limit. The effect is calculated, not load-tested, and the number of connections is still not limited. Raise the value for apps that need larger headers; `0` restores the old behaviour.
+
 ### Fixed
 - The bouncer watchdog follows `traefik_bind_address`: `bouncer_watchdog_resolve_ip` now defaults to that address when it is set (`0.0.0.0` and `[::]` map to loopback), else to `127.0.0.1` as before. Before, the watchdog kept probing `127.0.0.1`, where a Traefik bound to one address does not listen, and restarted Traefik in a loop. An explicit `bouncer_watchdog_resolve_ip` (also `""`) still wins.
 
